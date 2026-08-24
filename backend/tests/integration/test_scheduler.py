@@ -83,9 +83,9 @@ async def test_linear_workflow_executes_in_dependency_order(database: Database) 
     workflow_run_id = await create_run(
         database,
         [
-            TaskDefinitionCreate(id="a", handler="noop"),
-            TaskDefinitionCreate(id="b", handler="noop", depends_on=["a"]),
-            TaskDefinitionCreate(id="c", handler="noop", depends_on=["b"]),
+            TaskDefinitionCreate(task_key="a", handler="noop"),
+            TaskDefinitionCreate(task_key="b", handler="noop", depends_on=["a"]),
+            TaskDefinitionCreate(task_key="c", handler="noop", depends_on=["b"]),
         ],
         name="linear",
     )
@@ -128,7 +128,10 @@ async def test_concurrent_schedulers_queue_each_ready_task_once(database: Databa
     task_count = 20
     workflow_run_id = await create_run(
         database,
-        [TaskDefinitionCreate(id=f"root_{index}", handler="noop") for index in range(task_count)],
+        [
+            TaskDefinitionCreate(task_key=f"root_{index}", handler="noop")
+            for index in range(task_count)
+        ],
         name="wide",
     )
     first_scheduler = Scheduler(database, batch_size=10)
@@ -190,11 +193,11 @@ async def test_concurrent_fan_in_completion_activates_child_once(database: Datab
     workflow_run_id = await create_run(
         database,
         [
-            TaskDefinitionCreate(id="root", handler="noop"),
-            TaskDefinitionCreate(id="left", handler="noop", depends_on=["root"]),
-            TaskDefinitionCreate(id="right", handler="noop", depends_on=["root"]),
+            TaskDefinitionCreate(task_key="root", handler="noop"),
+            TaskDefinitionCreate(task_key="left", handler="noop", depends_on=["root"]),
+            TaskDefinitionCreate(task_key="right", handler="noop", depends_on=["root"]),
             TaskDefinitionCreate(
-                id="join",
+                task_key="join",
                 handler="noop",
                 depends_on=["left", "right"],
             ),
@@ -244,8 +247,8 @@ async def test_concurrent_terminal_completions_finish_workflow_once(database: Da
     workflow_run_id = await create_run(
         database,
         [
-            TaskDefinitionCreate(id="left", handler="noop"),
-            TaskDefinitionCreate(id="right", handler="noop"),
+            TaskDefinitionCreate(task_key="left", handler="noop"),
+            TaskDefinitionCreate(task_key="right", handler="noop"),
         ],
         name="parallel_terminal",
     )
@@ -280,8 +283,8 @@ async def test_scheduler_ignores_blocked_and_terminal_workflows(database: Databa
     workflow_run_id = await create_run(
         database,
         [
-            TaskDefinitionCreate(id="root", handler="noop"),
-            TaskDefinitionCreate(id="child", handler="noop", depends_on=["root"]),
+            TaskDefinitionCreate(task_key="root", handler="noop"),
+            TaskDefinitionCreate(task_key="child", handler="noop", depends_on=["root"]),
         ],
         name="terminal_filter",
     )

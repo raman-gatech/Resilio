@@ -54,7 +54,7 @@ async def test_dispatcher_restart_reconciles_committed_outbox(
 ) -> None:
     await create_run(
         database,
-        [TaskDefinitionCreate(id="only", handler="noop")],
+        [TaskDefinitionCreate(task_key="only", handler="noop")],
         name="dispatcher_restart",
     )
     task_queue = queue(redis_client)
@@ -88,7 +88,7 @@ async def test_redis_outage_preserves_outbox_for_later_replay(
 ) -> None:
     await create_run(
         database,
-        [TaskDefinitionCreate(id="only", handler="noop")],
+        [TaskDefinitionCreate(task_key="only", handler="noop")],
         name="redis_outage",
     )
     await Scheduler(database).schedule_ready_tasks()
@@ -173,7 +173,7 @@ async def test_crash_after_publish_replays_and_executes_handler_once(
 
     workflow_run_id = await create_run(
         database,
-        [TaskDefinitionCreate(id="only", handler="counted")],
+        [TaskDefinitionCreate(task_key="only", handler="counted")],
         name="crash_after_publish",
     )
     task_queue = queue(redis_client)
@@ -230,7 +230,10 @@ async def test_concurrent_dispatchers_publish_each_outbox_row_once(
     task_count = 20
     await create_run(
         database,
-        [TaskDefinitionCreate(id=f"root_{index}", handler="noop") for index in range(task_count)],
+        [
+            TaskDefinitionCreate(task_key=f"root_{index}", handler="noop")
+            for index in range(task_count)
+        ],
         name="concurrent_dispatchers",
     )
     task_queue = queue(redis_client)

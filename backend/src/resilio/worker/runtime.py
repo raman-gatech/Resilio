@@ -19,11 +19,11 @@ from resilio.worker.contracts import ClaimedTask, WorkerRegistrationRequest
 from resilio.worker.handlers import HandlerContext, HandlerRegistry, TaskHandler
 from resilio.worker.queue import RedisTaskQueue, TaskMessage
 from resilio.worker.registry import WorkerRegistry
+from resilio.workflow.errors import TaskRunNotFoundError
 from resilio.workflow.execution import (
     StaleLeaseError,
     TaskCancellationRequestedError,
     TaskExecutionService,
-    TaskRunNotFoundError,
     TenantCapacityError,
     WorkerCapacityError,
 )

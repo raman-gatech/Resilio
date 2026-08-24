@@ -148,7 +148,7 @@ async def test_retriable_failure_recovers_after_due_backoff_once(
         database,
         name="retry_success",
         task=TaskDefinitionCreate(
-            id="only",
+            task_key="only",
             handler="transient",
             max_attempts=2,
             retry_base_seconds=1,
@@ -199,7 +199,7 @@ async def test_permanent_failure_does_not_consume_retry_budget(
     workflow_run_id, task_run_id = await create_run(
         database,
         name="permanent_failure",
-        task=TaskDefinitionCreate(id="only", handler="invalid", max_attempts=5),
+        task=TaskDefinitionCreate(task_key="only", handler="invalid", max_attempts=5),
     )
     task_queue = make_queue(redis_client)
     await dispatch(task_queue, database)
@@ -239,7 +239,7 @@ async def test_handler_timeout_is_persisted_as_retriable_attempt(
         database,
         name="handler_timeout",
         task=TaskDefinitionCreate(
-            id="only",
+            task_key="only",
             handler="ignores-cancellation",
             timeout_seconds=1,
             max_attempts=2,
@@ -277,7 +277,7 @@ async def test_retry_exhaustion_enters_dead_letter_and_is_queryable(
         database,
         name="retry_exhaustion",
         task=TaskDefinitionCreate(
-            id="only",
+            task_key="only",
             handler="unavailable",
             max_attempts=2,
             retry_base_seconds=1,
@@ -344,7 +344,7 @@ async def test_retry_scheduler_ignores_future_retry(database: Database) -> None:
     _, task_run_id = await create_run(
         database,
         name="future_retry",
-        task=TaskDefinitionCreate(id="only", handler="noop"),
+        task=TaskDefinitionCreate(task_key="only", handler="noop"),
     )
     async with database.session() as session:
         async with session.begin():

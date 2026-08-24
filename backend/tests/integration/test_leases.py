@@ -61,7 +61,7 @@ async def create_queued_task(
                 name=name,
                 tasks=[
                     TaskDefinitionCreate(
-                        id="only",
+                        task_key="only",
                         handler=handler,
                         configuration=configuration or {},
                     )

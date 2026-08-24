@@ -164,7 +164,7 @@ class WorkflowService:
             description=definition.description,
             tasks=[
                 TaskDefinitionCreate(
-                    id=task.task_key,
+                    task_key=task.task_key,
                     handler=task.handler,
                     depends_on=sorted(dependencies[task.task_key]),
                     timeout_seconds=task.timeout_seconds,

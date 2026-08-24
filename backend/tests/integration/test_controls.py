@@ -226,8 +226,8 @@ async def test_cancellation_closes_nonrunning_graph_immediately(database: Databa
         database,
         name="cancel_nonrunning",
         tasks=[
-            TaskDefinitionCreate(id="root", handler="noop"),
-            TaskDefinitionCreate(id="child", handler="noop", depends_on=["root"]),
+            TaskDefinitionCreate(task_key="root", handler="noop"),
+            TaskDefinitionCreate(task_key="child", handler="noop", depends_on=["root"]),
         ],
     )
     workflow_run_id = await create_run(
@@ -276,7 +276,7 @@ async def test_completion_cancellation_race_has_one_commit_order_outcome(
     definition_id = await create_definition(
         database,
         name="cancel_race",
-        tasks=[TaskDefinitionCreate(id="only", handler="noop")],
+        tasks=[TaskDefinitionCreate(task_key="only", handler="noop")],
     )
     workflow_run_id = await create_run(
         database,
@@ -334,7 +334,7 @@ async def test_worker_cooperatively_cancels_running_handler(
     definition_id = await create_definition(
         database,
         name="cooperative_cancel",
-        tasks=[TaskDefinitionCreate(id="only", handler="long-running")],
+        tasks=[TaskDefinitionCreate(task_key="only", handler="long-running")],
     )
     workflow_run_id = await create_run(
         database,
@@ -394,7 +394,7 @@ async def test_expired_cancelled_lease_finishes_without_retry(database: Database
     definition_id = await create_definition(
         database,
         name="cancel_expired_lease",
-        tasks=[TaskDefinitionCreate(id="only", handler="noop")],
+        tasks=[TaskDefinitionCreate(task_key="only", handler="noop")],
     )
     workflow_run_id = await create_run(
         database,
@@ -447,9 +447,9 @@ async def test_tenant_running_and_queued_limits_are_isolated(database: Database)
         database,
         name="tenant_limits",
         tasks=[
-            TaskDefinitionCreate(id="one", handler="noop"),
-            TaskDefinitionCreate(id="two", handler="noop"),
-            TaskDefinitionCreate(id="three", handler="noop"),
+            TaskDefinitionCreate(task_key="one", handler="noop"),
+            TaskDefinitionCreate(task_key="two", handler="noop"),
+            TaskDefinitionCreate(task_key="three", handler="noop"),
         ],
     )
     run_a = await create_run(database, definition_id=definition_id, tenant_id=tenant_a)
@@ -493,14 +493,14 @@ async def test_scheduler_rotates_tenants_and_ages_priority(database: Database) -
         database,
         name="fair_high",
         tasks=[
-            TaskDefinitionCreate(id="a1", handler="noop", priority=200),
-            TaskDefinitionCreate(id="a2", handler="noop", priority=200),
+            TaskDefinitionCreate(task_key="a1", handler="noop", priority=200),
+            TaskDefinitionCreate(task_key="a2", handler="noop", priority=200),
         ],
     )
     definition_b = await create_definition(
         database,
         name="fair_low",
-        tasks=[TaskDefinitionCreate(id="b1", handler="noop", priority=0)],
+        tasks=[TaskDefinitionCreate(task_key="b1", handler="noop", priority=0)],
     )
     run_a = await create_run(database, definition_id=definition_a, tenant_id=tenant_a)
     run_b = await create_run(database, definition_id=definition_b, tenant_id=tenant_b)
@@ -517,8 +517,8 @@ async def test_scheduler_rotates_tenants_and_ages_priority(database: Database) -
         database,
         name="priority_aging",
         tasks=[
-            TaskDefinitionCreate(id="new_high", handler="noop", priority=100),
-            TaskDefinitionCreate(id="old_low", handler="noop", priority=0),
+            TaskDefinitionCreate(task_key="new_high", handler="noop", priority=100),
+            TaskDefinitionCreate(task_key="old_low", handler="noop", priority=0),
         ],
     )
     run_c = await create_run(database, definition_id=definition_c, tenant_id=tenant_c)
@@ -548,10 +548,10 @@ async def test_scheduler_preserves_priority_and_fifo_within_tenant(
         database,
         name="priority_fifo",
         tasks=[
-            TaskDefinitionCreate(id="high", handler="noop", priority=100),
-            TaskDefinitionCreate(id="fifo_old", handler="noop", priority=50),
-            TaskDefinitionCreate(id="fifo_new", handler="noop", priority=50),
-            TaskDefinitionCreate(id="low", handler="noop", priority=0),
+            TaskDefinitionCreate(task_key="high", handler="noop", priority=100),
+            TaskDefinitionCreate(task_key="fifo_old", handler="noop", priority=50),
+            TaskDefinitionCreate(task_key="fifo_new", handler="noop", priority=50),
+            TaskDefinitionCreate(task_key="low", handler="noop", priority=0),
         ],
     )
     workflow_run_id = await create_run(
@@ -619,7 +619,7 @@ async def test_handler_receives_logical_and_attempt_idempotency_keys(
     definition_id = await create_definition(
         database,
         name="handler_keys",
-        tasks=[TaskDefinitionCreate(id="effect", handler="capture")],
+        tasks=[TaskDefinitionCreate(task_key="effect", handler="capture")],
     )
     workflow_run_id = await create_run(
         database,

@@ -114,7 +114,10 @@ async def test_two_workers_execute_wide_workflow(
     task_count = 8
     workflow_run_id = await create_run(
         database,
-        [TaskDefinitionCreate(id=f"task_{index}", handler="noop") for index in range(task_count)],
+        [
+            TaskDefinitionCreate(task_key=f"task_{index}", handler="noop")
+            for index in range(task_count)
+        ],
         name="multi_worker",
     )
     task_queue = queue(redis_client)
@@ -172,7 +175,7 @@ async def test_duplicate_deliveries_execute_handler_once(
     handlers.register("counted", counted_handler)
     workflow_run_id = await create_run(
         database,
-        [TaskDefinitionCreate(id="only", handler="counted")],
+        [TaskDefinitionCreate(task_key="only", handler="counted")],
         name="duplicate_delivery",
     )
     task_queue = queue(redis_client)
@@ -214,7 +217,7 @@ async def test_unknown_handler_persists_failure_and_acknowledges(
 ) -> None:
     workflow_run_id = await create_run(
         database,
-        [TaskDefinitionCreate(id="only", handler="not-installed")],
+        [TaskDefinitionCreate(task_key="only", handler="not-installed")],
         name="unknown_handler",
     )
     task_queue = queue(redis_client)
@@ -251,8 +254,8 @@ async def test_worker_capacity_is_enforced_by_database(database: Database) -> No
     workflow_run_id = await create_run(
         database,
         [
-            TaskDefinitionCreate(id="left", handler="noop"),
-            TaskDefinitionCreate(id="right", handler="noop"),
+            TaskDefinitionCreate(task_key="left", handler="noop"),
+            TaskDefinitionCreate(task_key="right", handler="noop"),
         ],
         name="capacity",
     )

@@ -97,4 +97,4 @@ def test_failure_taxonomy(
 )
 def test_invalid_backoff_policy_is_rejected(arguments: dict[str, int]) -> None:
     with pytest.raises(ValueError):
-        retry_delay_seconds(task_run_id=uuid4(), **arguments)  # type: ignore[arg-type]
+        retry_delay_seconds(task_run_id=uuid4(), **arguments)
