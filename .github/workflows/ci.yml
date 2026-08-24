@@ -112,23 +112,3 @@ jobs:
           name: reliability-campaign
           path: artifacts/reliability/latest.json
           if-no-files-found: warn
-
-  performance:
-    if: github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
-        with:
-          python-version: "3.12"
-          cache: pip
-      - run: python -m pip install --upgrade pip
-      - run: python -m pip install -e './backend[dev]'
-      - run: python -m resilio.benchmark --output benchmarks/results/ci.json
-      - if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: performance-campaign
-          path: benchmarks/results/ci*
-          if-no-files-found: warn
