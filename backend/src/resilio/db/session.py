@@ -1,0 +1,42 @@
+"""Asynchronous PostgreSQL engine and session lifecycle."""
+
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import (
+    AsyncEngine,
+    AsyncSession,
+    async_sessionmaker,
+    create_async_engine,
+)
+
+
+class Database:
+    """Own the database engine and provide short-lived async sessions."""
+
+    def __init__(self, url: str) -> None:
+        self.engine: AsyncEngine = create_async_engine(url, pool_pre_ping=True)
+        self.session_factory = async_sessionmaker(
+            self.engine,
+            class_=AsyncSession,
+            expire_on_commit=False,
+        )
+
+    @asynccontextmanager
+    async def session(self) -> AsyncIterator[AsyncSession]:
+        """Yield a session whose transaction lifecycle belongs to the caller."""
+
+        async with self.session_factory() as session:
+            yield session
+
+    async def ping(self) -> None:
+        """Raise if PostgreSQL cannot execute a minimal query."""
+
+        async with self.engine.connect() as connection:
+            await connection.execute(text("SELECT 1"))
+
+    async def dispose(self) -> None:
+        """Close pooled database connections."""
+
+        await self.engine.dispose()

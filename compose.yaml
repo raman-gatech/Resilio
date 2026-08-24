@@ -1,0 +1,286 @@
+name: resilio
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: resilio
+      POSTGRES_USER: resilio
+      POSTGRES_PASSWORD: resilio
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U resilio -d resilio"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  postgres-test:
+    profiles: ["test"]
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: resilio_test
+      POSTGRES_USER: resilio
+      POSTGRES_PASSWORD: resilio
+    ports:
+      - "55432:5432"
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U resilio -d resilio_test"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+
+  redis:
+    image: redis:7.4-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  redis-test:
+    profiles: ["test"]
+    image: redis:7.4-alpine
+    ports:
+      - "56379:6379"
+    tmpfs:
+      - /data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+
+  api:
+    build:
+      context: ./backend
+    environment:
+      RESILIO_ENVIRONMENT: development
+      RESILIO_LOG_LEVEL: INFO
+      RESILIO_DATABASE_URL: postgresql+asyncpg://resilio:resilio@postgres:5432/resilio
+      RESILIO_REDIS_URL: redis://redis:6379/0
+      RESILIO_OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318/v1/traces
+      RESILIO_CORS_ORIGINS: '["http://localhost:3000","http://localhost:5173"]'
+    ports:
+      - "8000:8000"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')",
+        ]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  migrate:
+    build:
+      context: ./backend
+    command: ["alembic", "upgrade", "head"]
+    environment:
+      RESILIO_DATABASE_URL: postgresql+asyncpg://resilio:resilio@postgres:5432/resilio
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  scheduler:
+    build:
+      context: ./backend
+    command: ["python", "-m", "resilio.scheduler"]
+    environment:
+      RESILIO_DATABASE_URL: postgresql+asyncpg://resilio:resilio@postgres:5432/resilio
+      RESILIO_SCHEDULER_BATCH_SIZE: 100
+      RESILIO_SCHEDULER_POLL_INTERVAL_SECONDS: 0.25
+      RESILIO_PRIORITY_AGING_SECONDS: 60
+      RESILIO_METRICS_PORT: 9100
+      RESILIO_OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318/v1/traces
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
+  dispatcher:
+    build:
+      context: ./backend
+    command: ["python", "-m", "resilio.dispatcher"]
+    environment:
+      RESILIO_DATABASE_URL: postgresql+asyncpg://resilio:resilio@postgres:5432/resilio
+      RESILIO_REDIS_URL: redis://redis:6379/0
+      RESILIO_DISPATCHER_BATCH_SIZE: 100
+      RESILIO_DISPATCHER_POLL_INTERVAL_SECONDS: 0.25
+      RESILIO_METRICS_PORT: 9100
+      RESILIO_OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318/v1/traces
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  reaper:
+    build:
+      context: ./backend
+    command: ["python", "-m", "resilio.reaper"]
+    environment:
+      RESILIO_DATABASE_URL: postgresql+asyncpg://resilio:resilio@postgres:5432/resilio
+      RESILIO_WORKER_DEAD_AFTER_SECONDS: 4
+      RESILIO_REAPER_BATCH_SIZE: 100
+      RESILIO_REAPER_POLL_INTERVAL_SECONDS: 0.25
+      RESILIO_METRICS_PORT: 9100
+      RESILIO_OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318/v1/traces
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
+  retry-scheduler:
+    build:
+      context: ./backend
+    command: ["python", "-m", "resilio.retry_scheduler"]
+    environment:
+      RESILIO_DATABASE_URL: postgresql+asyncpg://resilio:resilio@postgres:5432/resilio
+      RESILIO_RETRY_SCHEDULER_BATCH_SIZE: 100
+      RESILIO_RETRY_SCHEDULER_POLL_INTERVAL_SECONDS: 0.25
+      RESILIO_METRICS_PORT: 9100
+      RESILIO_OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318/v1/traces
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
+  worker-1:
+    build:
+      context: ./backend
+    command: ["python", "-m", "resilio.worker"]
+    environment:
+      RESILIO_DATABASE_URL: postgresql+asyncpg://resilio:resilio@postgres:5432/resilio
+      RESILIO_REDIS_URL: redis://redis:6379/0
+      RESILIO_WORKER_ID: 10000000-0000-0000-0000-000000000001
+      RESILIO_WORKER_CAPACITY: 4
+      RESILIO_TASK_LEASE_DURATION_SECONDS: 4
+      RESILIO_TASK_LEASE_HEARTBEAT_SECONDS: 1
+      RESILIO_WORKER_HEARTBEAT_SECONDS: 1
+      RESILIO_WORKER_PENDING_IDLE_MS: 4000
+      RESILIO_METRICS_PORT: 9100
+      RESILIO_OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318/v1/traces
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  worker-2:
+    build:
+      context: ./backend
+    command: ["python", "-m", "resilio.worker"]
+    environment:
+      RESILIO_DATABASE_URL: postgresql+asyncpg://resilio:resilio@postgres:5432/resilio
+      RESILIO_REDIS_URL: redis://redis:6379/0
+      RESILIO_WORKER_ID: 20000000-0000-0000-0000-000000000002
+      RESILIO_WORKER_CAPACITY: 4
+      RESILIO_TASK_LEASE_DURATION_SECONDS: 4
+      RESILIO_TASK_LEASE_HEARTBEAT_SECONDS: 1
+      RESILIO_WORKER_HEARTBEAT_SECONDS: 1
+      RESILIO_WORKER_PENDING_IDLE_MS: 4000
+      RESILIO_METRICS_PORT: 9100
+      RESILIO_OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318/v1/traces
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  web:
+    build:
+      context: ./frontend
+    ports:
+      - "3000:80"
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://127.0.0.1/"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    restart: unless-stopped
+
+  jaeger:
+    image: jaegertracing/all-in-one:1.68.0
+    environment:
+      COLLECTOR_OTLP_ENABLED: "true"
+    ports:
+      - "16686:16686"
+      - "4318:4318"
+    restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana:12.1.0
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_AUTH_DISABLE_LOGIN_FORM: "true"
+    ports:
+      - "3001:3000"
+    volumes:
+      - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    depends_on:
+      - prometheus
+      - jaeger
+    restart: unless-stopped
+
+volumes:
+  postgres-data:
+  redis-data:
+  prometheus-data:
+  grafana-data:

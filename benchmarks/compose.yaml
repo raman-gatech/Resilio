@@ -1,0 +1,28 @@
+services:
+  benchmark-worker:
+    build:
+      context: ./backend
+    command: ["python", "-m", "resilio.worker"]
+    environment:
+      RESILIO_ENVIRONMENT: benchmark
+      RESILIO_LOG_LEVEL: WARNING
+      RESILIO_DATABASE_URL: postgresql+asyncpg://resilio:resilio@postgres:5432/resilio
+      RESILIO_REDIS_URL: redis://redis:6379/0
+      RESILIO_REDIS_TASK_STREAM: resilio:tasks
+      RESILIO_REDIS_WORKER_GROUP: resilio-workers
+      RESILIO_WORKER_CAPACITY: 4
+      RESILIO_WORKER_POLL_BLOCK_MS: 100
+      RESILIO_TASK_LEASE_DURATION_SECONDS: 4
+      RESILIO_TASK_LEASE_HEARTBEAT_SECONDS: 1
+      RESILIO_WORKER_HEARTBEAT_SECONDS: 1
+      RESILIO_WORKER_PENDING_IDLE_MS: 4000
+      RESILIO_METRICS_PORT: 9100
+      RESILIO_OTEL_EXPORTER_OTLP_ENDPOINT: ""
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped

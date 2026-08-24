@@ -1,0 +1,643 @@
+"""Transactional database-queue claim and completion operations."""
+
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+from typing import Any
+from uuid import UUID, uuid4
+
+from sqlalchemy import and_, func, select, text
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from resilio.db.models import (
+    AttemptStatus,
+    TaskAttempt,
+    TaskDefinition,
+    TaskDependency,
+    TaskRun,
+    TaskStatus,
+    TenantQuota,
+    Worker,
+    WorkerStatus,
+    WorkflowRun,
+    WorkflowStatus,
+)
+from resilio.db.session import Database
+from resilio.worker.contracts import ClaimedTask
+from resilio.workflow.errors import TaskRunNotFoundError, WorkflowRunNotFoundError
+from resilio.workflow.events import append_execution_event
+from resilio.workflow.retry import retry_delay_seconds
+from resilio.workflow.state_machine import transition_task, transition_workflow
+
+
+class DependencyInvariantError(RuntimeError):
+    """A dependency counter would violate the persisted DAG invariant."""
+
+
+class WorkerNotFoundError(LookupError):
+    """A task claim references an unregistered worker."""
+
+
+class WorkerCapacityError(RuntimeError):
+    """A worker cannot claim above its configured capacity."""
+
+
+class TenantCapacityError(RuntimeError):
+    """A tenant cannot claim above its configured running-task limit."""
+
+
+class TaskOwnershipError(RuntimeError):
+    """A worker attempts to finish a task assigned to another worker."""
+
+
+class StaleLeaseError(RuntimeError):
+    """A worker operation carries expired or replaced task ownership."""
+
+
+class TaskCancellationRequestedError(RuntimeError):
+    """A worker must cooperatively stop a task whose workflow was cancelled."""
+
+
+@dataclass(frozen=True)
+class TaskFailureResult:
+    """Persisted disposition of a failed attempt."""
+
+    status: TaskStatus
+    next_retry_at: datetime | None
+
+
+class TaskExecutionService:
+    """Claim and complete the temporary PostgreSQL-backed basic task queue."""
+
+    def __init__(
+        self,
+        database: Database,
+        *,
+        lease_duration_seconds: float = 30,
+        now: Callable[[], datetime] | None = None,
+    ) -> None:
+        if lease_duration_seconds <= 0:
+            raise ValueError("Lease duration must be positive")
+        self._database = database
+        self._lease_duration = timedelta(seconds=lease_duration_seconds)
+        self._now = now or (lambda: datetime.now(UTC))
+
+    async def claim_task(
+        self,
+        task_run_id: UUID,
+        *,
+        worker_id: UUID | None = None,
+    ) -> ClaimedTask:
+        """Transition exactly one queued task into running state."""
+
+        async with self._database.session() as session:
+            async with session.begin():
+                identity = (
+                    await session.execute(
+                        select(TaskRun.workflow_run_id, WorkflowRun.tenant_id)
+                        .join(WorkflowRun, WorkflowRun.id == TaskRun.workflow_run_id)
+                        .where(TaskRun.id == task_run_id)
+                    )
+                ).one_or_none()
+                if identity is None:
+                    raise TaskRunNotFoundError(task_run_id)
+
+                workflow_run = await session.get(
+                    WorkflowRun,
+                    identity.workflow_run_id,
+                    with_for_update=True,
+                )
+                if workflow_run is None:
+                    raise WorkflowRunNotFoundError(identity.workflow_run_id)
+                task_run = await session.get(TaskRun, task_run_id, with_for_update=True)
+                if task_run is None:
+                    raise TaskRunNotFoundError(task_run_id)
+
+                await session.execute(
+                    text("SELECT pg_advisory_xact_lock(hashtextextended(:tenant, 0))"),
+                    {"tenant": f"tenant-running:{identity.tenant_id}"},
+                )
+                quota = await session.get(
+                    TenantQuota,
+                    identity.tenant_id,
+                    with_for_update=True,
+                )
+                if quota is None:
+                    raise DependencyInvariantError(
+                        f"Tenant quota '{identity.tenant_id}' was not found"
+                    )
+                running_for_tenant = await session.scalar(
+                    select(func.count())
+                    .select_from(TaskRun)
+                    .join(WorkflowRun, WorkflowRun.id == TaskRun.workflow_run_id)
+                    .where(
+                        WorkflowRun.tenant_id == identity.tenant_id,
+                        TaskRun.status.in_([TaskStatus.RUNNING, TaskStatus.CANCEL_REQUESTED]),
+                    )
+                )
+                if (running_for_tenant or 0) >= quota.max_running_tasks:
+                    raise TenantCapacityError(
+                        f"Tenant '{identity.tenant_id}' is at running-task capacity"
+                    )
+
+                worker: Worker | None = None
+                if worker_id is not None:
+                    worker = await session.get(Worker, worker_id, with_for_update=True)
+                    if worker is None:
+                        raise WorkerNotFoundError(f"Worker '{worker_id}' was not found")
+                    if worker.status != WorkerStatus.ONLINE:
+                        raise WorkerCapacityError(f"Worker '{worker_id}' is not online")
+                    if worker.active_tasks >= worker.capacity:
+                        raise WorkerCapacityError(f"Worker '{worker_id}' is at capacity")
+
+                task_definition = await session.get(TaskDefinition, task_run.task_definition_id)
+                if task_definition is None:
+                    raise DependencyInvariantError(
+                        f"Task definition '{task_run.task_definition_id}' was not found"
+                    )
+
+                now = self._now()
+                transition_task(task_run, TaskStatus.RUNNING)
+                task_run.started_at = now
+                task_run.error = None
+                task_run.output_data = None
+                task_run.attempt_count += 1
+                lease_token: UUID | None = None
+                lease_expires_at: datetime | None = None
+                if worker is not None:
+                    lease_token = uuid4()
+                    lease_expires_at = now + self._lease_duration
+                    task_run.assigned_worker_id = worker.id
+                    task_run.lease_token = lease_token
+                    task_run.lease_expires_at = lease_expires_at
+                    worker.active_tasks += 1
+                session.add(
+                    TaskAttempt(
+                        task_run_id=task_run.id,
+                        attempt_number=task_run.attempt_count,
+                        worker_id=worker.id if worker is not None else None,
+                        lease_token=lease_token,
+                        status=AttemptStatus.RUNNING,
+                        started_at=now,
+                    )
+                )
+                await append_execution_event(
+                    session,
+                    workflow_run_id=workflow_run.id,
+                    task_run_id=task_run.id,
+                    event_type="TASK_CLAIMED",
+                    metadata={
+                        "task_key": task_run.task_key,
+                        "worker_id": str(worker_id) if worker_id is not None else None,
+                        "attempt": task_run.attempt_count,
+                        "lease_expires_at": (
+                            lease_expires_at.isoformat() if lease_expires_at is not None else None
+                        ),
+                    },
+                )
+                claim = ClaimedTask(
+                    task_run_id=task_run.id,
+                    workflow_run_id=task_run.workflow_run_id,
+                    task_key=task_run.task_key,
+                    handler=task_definition.handler,
+                    input_data=task_run.input_data,
+                    configuration=task_definition.configuration,
+                    timeout_seconds=task_definition.timeout_seconds,
+                    attempt_number=task_run.attempt_count,
+                    lease_token=lease_token,
+                    lease_expires_at=lease_expires_at,
+                )
+            return claim
+
+    async def complete_task(
+        self,
+        task_run_id: UUID,
+        *,
+        output: dict[str, Any] | None = None,
+        worker_id: UUID | None = None,
+        lease_token: UUID | None = None,
+    ) -> None:
+        """Commit success, dependency activation, and workflow completion atomically."""
+
+        async with self._database.session() as session:
+            async with session.begin():
+                identity = (
+                    await session.execute(
+                        select(TaskRun.workflow_run_id).where(TaskRun.id == task_run_id)
+                    )
+                ).one_or_none()
+                if identity is None:
+                    raise TaskRunNotFoundError(task_run_id)
+
+                workflow_run = await session.get(
+                    WorkflowRun,
+                    identity.workflow_run_id,
+                    with_for_update=True,
+                )
+                if workflow_run is None:
+                    raise WorkflowRunNotFoundError(identity.workflow_run_id)
+                task_run = await session.get(TaskRun, task_run_id, with_for_update=True)
+                if task_run is None:
+                    raise TaskRunNotFoundError(task_run_id)
+
+                now = self._now()
+                worker = await self._lock_assigned_worker(
+                    session,
+                    task_run,
+                    worker_id=worker_id,
+                    lease_token=lease_token,
+                    now=now,
+                )
+                attempt = await self._lock_current_attempt(session, task_run)
+
+                if task_run.status == TaskStatus.CANCEL_REQUESTED:
+                    await self._finalize_cancelled_task(
+                        session,
+                        workflow_run=workflow_run,
+                        task_run=task_run,
+                        attempt=attempt,
+                        worker=worker,
+                        now=now,
+                        reason="completion_after_cancellation",
+                    )
+                    return
+
+                transition_task(task_run, TaskStatus.SUCCEEDED)
+                task_run.output_data = output
+                task_run.completed_at = now
+                task_run.lease_token = None
+                task_run.lease_expires_at = None
+                task_run.next_retry_at = None
+                task_run.error = None
+                attempt.status = AttemptStatus.SUCCEEDED
+                attempt.completed_at = now
+                attempt.output_data = output
+                await append_execution_event(
+                    session,
+                    workflow_run_id=workflow_run.id,
+                    task_run_id=task_run.id,
+                    event_type="TASK_SUCCEEDED",
+                    metadata={
+                        "task_key": task_run.task_key,
+                        "worker_id": str(worker_id) if worker_id is not None else None,
+                    },
+                )
+                if worker is not None:
+                    worker.active_tasks -= 1
+                    worker.completed_tasks += 1
+
+                child_task_runs = list(
+                    (
+                        await session.scalars(
+                            select(TaskRun)
+                            .join(
+                                TaskDependency,
+                                and_(
+                                    TaskDependency.workflow_definition_id
+                                    == workflow_run.workflow_definition_id,
+                                    TaskDependency.child_task_key == TaskRun.task_key,
+                                ),
+                            )
+                            .where(
+                                TaskRun.workflow_run_id == workflow_run.id,
+                                TaskDependency.parent_task_key == task_run.task_key,
+                            )
+                            .order_by(TaskRun.task_key)
+                            .with_for_update(of=TaskRun)
+                        )
+                    ).all()
+                )
+                for child_task_run in child_task_runs:
+                    if child_task_run.status != TaskStatus.BLOCKED:
+                        raise DependencyInvariantError(
+                            f"Child task '{child_task_run.task_key}' was not BLOCKED"
+                        )
+                    if child_task_run.remaining_dependencies <= 0:
+                        raise DependencyInvariantError(
+                            f"Child task '{child_task_run.task_key}' has invalid dependency count"
+                        )
+
+                    child_task_run.remaining_dependencies -= 1
+                    if child_task_run.remaining_dependencies == 0:
+                        transition_task(child_task_run, TaskStatus.READY)
+                        await append_execution_event(
+                            session,
+                            workflow_run_id=workflow_run.id,
+                            task_run_id=child_task_run.id,
+                            event_type="TASK_READY",
+                            metadata={"task_key": child_task_run.task_key},
+                        )
+
+                await session.flush()
+                unfinished_tasks = await session.scalar(
+                    select(func.count())
+                    .select_from(TaskRun)
+                    .where(
+                        TaskRun.workflow_run_id == workflow_run.id,
+                        TaskRun.status != TaskStatus.SUCCEEDED,
+                    )
+                )
+                if unfinished_tasks == 0:
+                    transition_workflow(workflow_run, WorkflowStatus.SUCCEEDED)
+                    workflow_run.finished_at = now
+                    await append_execution_event(
+                        session,
+                        workflow_run_id=workflow_run.id,
+                        event_type="WORKFLOW_SUCCEEDED",
+                    )
+
+    async def fail_task(
+        self,
+        task_run_id: UUID,
+        *,
+        error_type: str,
+        error_message: str,
+        retryable: bool = False,
+        timed_out: bool = False,
+        worker_id: UUID | None = None,
+        lease_token: UUID | None = None,
+    ) -> TaskFailureResult:
+        """Persist an attempt failure and choose retry, failure, or dead letter."""
+
+        async with self._database.session() as session:
+            async with session.begin():
+                identity = (
+                    await session.execute(
+                        select(TaskRun.workflow_run_id).where(TaskRun.id == task_run_id)
+                    )
+                ).one_or_none()
+                if identity is None:
+                    raise TaskRunNotFoundError(task_run_id)
+
+                workflow_run = await session.get(
+                    WorkflowRun,
+                    identity.workflow_run_id,
+                    with_for_update=True,
+                )
+                if workflow_run is None:
+                    raise WorkflowRunNotFoundError(identity.workflow_run_id)
+                task_run = await session.get(TaskRun, task_run_id, with_for_update=True)
+                if task_run is None:
+                    raise TaskRunNotFoundError(task_run_id)
+                now = self._now()
+                worker = await self._lock_assigned_worker(
+                    session,
+                    task_run,
+                    worker_id=worker_id,
+                    lease_token=lease_token,
+                    now=now,
+                )
+                attempt = await self._lock_current_attempt(session, task_run)
+                task_definition = await session.get(
+                    TaskDefinition,
+                    task_run.task_definition_id,
+                )
+                if task_definition is None:
+                    raise DependencyInvariantError(
+                        f"Task definition '{task_run.task_definition_id}' was not found"
+                    )
+
+                if task_run.status == TaskStatus.CANCEL_REQUESTED:
+                    await self._finalize_cancelled_task(
+                        session,
+                        workflow_run=workflow_run,
+                        task_run=task_run,
+                        attempt=attempt,
+                        worker=worker,
+                        now=now,
+                        reason="failure_after_cancellation",
+                    )
+                    return TaskFailureResult(
+                        status=TaskStatus.CANCELLED,
+                        next_retry_at=None,
+                    )
+
+                error = {"type": error_type, "message": error_message}
+                attempt.status = AttemptStatus.TIMED_OUT if timed_out else AttemptStatus.FAILED
+                attempt.completed_at = now
+                attempt.retryable = retryable
+                attempt.error = error
+                task_run.error = error
+                task_run.lease_token = None
+                task_run.lease_expires_at = None
+                task_run.assigned_worker_id = None
+                await append_execution_event(
+                    session,
+                    workflow_run_id=workflow_run.id,
+                    task_run_id=task_run.id,
+                    event_type="TASK_TIMED_OUT" if timed_out else "TASK_ATTEMPT_FAILED",
+                    metadata={
+                        "task_key": task_run.task_key,
+                        "worker_id": str(worker_id) if worker_id is not None else None,
+                        "error_type": error_type,
+                        "attempt": task_run.attempt_count,
+                        "retryable": retryable,
+                    },
+                )
+                if worker is not None:
+                    worker.active_tasks -= 1
+                    worker.failed_tasks += 1
+
+                next_retry_at: datetime | None = None
+                if retryable and task_run.attempt_count < task_run.max_attempts:
+                    delay = retry_delay_seconds(
+                        task_run_id=task_run.id,
+                        attempt_number=task_run.attempt_count,
+                        base_seconds=task_definition.retry_base_seconds,
+                        max_seconds=task_definition.retry_max_seconds,
+                        jitter_ratio=task_definition.retry_jitter_ratio,
+                    )
+                    next_retry_at = now + timedelta(seconds=delay)
+                    transition_task(task_run, TaskStatus.RETRY_WAIT)
+                    task_run.next_retry_at = next_retry_at
+                    task_run.queued_at = None
+                    task_run.started_at = None
+                    task_run.completed_at = None
+                    await append_execution_event(
+                        session,
+                        workflow_run_id=workflow_run.id,
+                        task_run_id=task_run.id,
+                        event_type="TASK_RETRY_SCHEDULED",
+                        metadata={
+                            "task_key": task_run.task_key,
+                            "attempt": task_run.attempt_count,
+                            "next_retry_at": next_retry_at.isoformat(),
+                        },
+                    )
+                else:
+                    target = TaskStatus.DEAD_LETTER if retryable else TaskStatus.FAILED
+                    transition_task(task_run, target)
+                    task_run.next_retry_at = None
+                    task_run.completed_at = now
+                    terminal_event = (
+                        "TASK_DEAD_LETTERED" if target == TaskStatus.DEAD_LETTER else "TASK_FAILED"
+                    )
+                    await append_execution_event(
+                        session,
+                        workflow_run_id=workflow_run.id,
+                        task_run_id=task_run.id,
+                        event_type=terminal_event,
+                        metadata={
+                            "task_key": task_run.task_key,
+                            "attempt": task_run.attempt_count,
+                            "error_type": error_type,
+                        },
+                    )
+                    transition_workflow(workflow_run, WorkflowStatus.FAILED)
+                    workflow_run.finished_at = now
+                    await append_execution_event(
+                        session,
+                        workflow_run_id=workflow_run.id,
+                        event_type="WORKFLOW_FAILED",
+                        metadata={"failed_task_key": task_run.task_key},
+                    )
+                return TaskFailureResult(
+                    status=task_run.status,
+                    next_retry_at=next_retry_at,
+                )
+
+    async def heartbeat_task(
+        self,
+        task_run_id: UUID,
+        *,
+        worker_id: UUID,
+        lease_token: UUID,
+    ) -> datetime:
+        """Extend a current, unexpired lease or reject stale ownership."""
+
+        async with self._database.session() as session:
+            async with session.begin():
+                identity = (
+                    await session.execute(
+                        select(TaskRun.workflow_run_id).where(TaskRun.id == task_run_id)
+                    )
+                ).one_or_none()
+                if identity is None:
+                    raise TaskRunNotFoundError(task_run_id)
+                workflow_run = await session.get(
+                    WorkflowRun,
+                    identity.workflow_run_id,
+                    with_for_update=True,
+                )
+                if workflow_run is None:
+                    raise WorkflowRunNotFoundError(identity.workflow_run_id)
+                task_run = await session.get(TaskRun, task_run_id, with_for_update=True)
+                if task_run is None:
+                    raise TaskRunNotFoundError(task_run_id)
+                now = self._now()
+                await self._lock_assigned_worker(
+                    session,
+                    task_run,
+                    worker_id=worker_id,
+                    lease_token=lease_token,
+                    now=now,
+                )
+                if task_run.status == TaskStatus.CANCEL_REQUESTED:
+                    raise TaskCancellationRequestedError(
+                        f"Task '{task_run.id}' cancellation was requested"
+                    )
+                lease_expires_at = now + self._lease_duration
+                task_run.lease_expires_at = lease_expires_at
+                return lease_expires_at
+
+    @staticmethod
+    async def _finalize_cancelled_task(
+        session: AsyncSession,
+        *,
+        workflow_run: WorkflowRun,
+        task_run: TaskRun,
+        attempt: TaskAttempt,
+        worker: Worker | None,
+        now: datetime,
+        reason: str,
+    ) -> None:
+        transition_task(task_run, TaskStatus.CANCELLED)
+        task_run.completed_at = now
+        task_run.assigned_worker_id = None
+        task_run.lease_token = None
+        task_run.lease_expires_at = None
+        task_run.next_retry_at = None
+        task_run.error = {"type": "TaskCancelled", "message": reason}
+        attempt.status = AttemptStatus.CANCELLED
+        attempt.completed_at = now
+        attempt.retryable = False
+        attempt.error = task_run.error
+        if worker is not None:
+            worker.active_tasks -= 1
+        await append_execution_event(
+            session,
+            workflow_run_id=workflow_run.id,
+            task_run_id=task_run.id,
+            event_type="TASK_CANCELLED",
+            metadata={"task_key": task_run.task_key, "reason": reason},
+        )
+        await session.flush()
+        tasks_awaiting_cancellation = await session.scalar(
+            select(func.count())
+            .select_from(TaskRun)
+            .where(
+                TaskRun.workflow_run_id == workflow_run.id,
+                TaskRun.status == TaskStatus.CANCEL_REQUESTED,
+            )
+        )
+        if (
+            tasks_awaiting_cancellation == 0
+            and workflow_run.status == WorkflowStatus.CANCEL_REQUESTED
+        ):
+            transition_workflow(workflow_run, WorkflowStatus.CANCELLED)
+            workflow_run.finished_at = now
+            await append_execution_event(
+                session,
+                workflow_run_id=workflow_run.id,
+                event_type="WORKFLOW_CANCELLED",
+            )
+
+    @staticmethod
+    async def _lock_current_attempt(
+        session: AsyncSession,
+        task_run: TaskRun,
+    ) -> TaskAttempt:
+        attempt = await session.scalar(
+            select(TaskAttempt)
+            .where(
+                TaskAttempt.task_run_id == task_run.id,
+                TaskAttempt.attempt_number == task_run.attempt_count,
+            )
+            .with_for_update()
+        )
+        if attempt is None or attempt.status != AttemptStatus.RUNNING:
+            raise DependencyInvariantError(f"Task '{task_run.id}' has no current running attempt")
+        return attempt
+
+    @staticmethod
+    async def _lock_assigned_worker(
+        session: AsyncSession,
+        task_run: TaskRun,
+        *,
+        worker_id: UUID | None,
+        lease_token: UUID | None,
+        now: datetime,
+    ) -> Worker | None:
+        """Validate assignment and lock the worker capacity row."""
+
+        assigned_worker_id = task_run.assigned_worker_id
+        if assigned_worker_id is None:
+            if worker_id is not None:
+                raise StaleLeaseError("Task no longer has distributed worker ownership")
+            return None
+        if worker_id != assigned_worker_id:
+            raise StaleLeaseError(
+                f"Task belongs to worker '{assigned_worker_id}', not '{worker_id}'"
+            )
+        if lease_token is None or task_run.lease_token != lease_token:
+            raise StaleLeaseError("Task lease token does not match current ownership")
+        if task_run.lease_expires_at is None or task_run.lease_expires_at <= now:
+            raise StaleLeaseError("Task lease has expired")
+        worker = await session.get(Worker, assigned_worker_id, with_for_update=True)
+        if worker is None:
+            raise WorkerNotFoundError(f"Worker '{assigned_worker_id}' was not found")
+        if worker.active_tasks <= 0:
+            raise DependencyInvariantError(
+                f"Worker '{assigned_worker_id}' has no active capacity to release"
+            )
+        return worker
