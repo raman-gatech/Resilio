@@ -46,6 +46,10 @@ class Settings(BaseSettings):
     default_tenant_max_running_tasks: int = Field(default=100, ge=1, le=1_000_000)
     default_tenant_max_queued_tasks: int = Field(default=1_000, ge=1, le=10_000_000)
     priority_aging_seconds: float = Field(default=60, ge=0.1, le=86_400)
+    event_stream_poll_interval_seconds: float = Field(default=0.25, ge=0.05, le=30)
+    auth_enabled: bool = False
+    public_api_keys: list[str] = Field(default_factory=list)
+    internal_worker_token: str | None = None
     cors_origins: list[str] = Field(
         default_factory=lambda: ["http://localhost:3000", "http://localhost:5173"]
     )

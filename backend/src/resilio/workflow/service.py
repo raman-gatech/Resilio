@@ -487,6 +487,7 @@ class WorkflowService:
             definition_version=definition.version,
             tenant_id=request.tenant_id,
             status=WorkflowStatus.RUNNING,
+            remaining_tasks=len(task_definitions),
             input_data=request.input,
             trace_context=trace_context or {},
             started_at=now,

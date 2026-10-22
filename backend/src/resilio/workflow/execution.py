@@ -6,7 +6,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID, uuid4
 
-from sqlalchemy import and_, func, select, text
+from sqlalchemy import and_, func, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from resilio.db.models import (
@@ -329,15 +329,19 @@ class TaskExecutionService:
                         )
 
                 await session.flush()
-                unfinished_tasks = await session.scalar(
-                    select(func.count())
-                    .select_from(TaskRun)
-                    .where(
-                        TaskRun.workflow_run_id == workflow_run.id,
-                        TaskRun.status != TaskStatus.SUCCEEDED,
-                    )
+                remaining_tasks = await session.scalar(
+                    update(WorkflowRun)
+                    .where(WorkflowRun.id == workflow_run.id)
+                    .values(remaining_tasks=WorkflowRun.remaining_tasks - 1)
+                    .returning(WorkflowRun.remaining_tasks)
+                    .execution_options(synchronize_session=False)
                 )
-                if unfinished_tasks == 0:
+                if remaining_tasks is None or remaining_tasks < 0:
+                    raise DependencyInvariantError(
+                        f"Workflow '{workflow_run.id}' has invalid remaining task count"
+                    )
+                workflow_run.remaining_tasks = remaining_tasks
+                if remaining_tasks == 0:
                     transition_workflow(workflow_run, WorkflowStatus.SUCCEEDED)
                     workflow_run.finished_at = now
                     await append_execution_event(
@@ -517,7 +521,6 @@ class TaskExecutionService:
                 workflow_run = await session.get(
                     WorkflowRun,
                     identity.workflow_run_id,
-                    with_for_update=True,
                 )
                 if workflow_run is None:
                     raise WorkflowRunNotFoundError(identity.workflow_run_id)

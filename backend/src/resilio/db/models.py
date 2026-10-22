@@ -169,6 +169,10 @@ class WorkflowRun(Base):
             "'CANCEL_REQUESTED', 'CANCELLED')",
             name="workflow_status",
         ),
+        CheckConstraint(
+            "remaining_tasks >= 0",
+            name="ck_workflow_runs_remaining_tasks_nonnegative",
+        ),
         Index("ix_workflow_runs_tenant_created", "tenant_id", "created_at"),
         Index("ix_workflow_runs_status", "status"),
     )
@@ -192,6 +196,7 @@ class WorkflowRun(Base):
         nullable=False,
     )
     next_event_sequence: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    remaining_tasks: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     input_data: Mapped[dict[str, Any]] = mapped_column("input", JSONType, nullable=False)
     trace_context: Mapped[dict[str, str]] = mapped_column(JSONType, nullable=False, default=dict)
     output_data: Mapped[dict[str, Any] | None] = mapped_column("output", JSONType)
@@ -365,6 +370,7 @@ class ExecutionEvent(Base):
         ),
         Index("ix_execution_events_workflow_timestamp", "workflow_run_id", "timestamp"),
         Index("ix_execution_events_task_timestamp", "task_run_id", "timestamp"),
+        Index("ix_execution_events_stream", "timestamp", "workflow_run_id", "sequence"),
     )
 
     id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)

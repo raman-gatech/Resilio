@@ -4,13 +4,17 @@ from uuid import uuid4
 
 import pytest
 from asgi_lifespan import LifespanManager
+from fastapi.testclient import TestClient
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import func, select
 
+from resilio.config import Settings
 from resilio.db.models import ExecutionEvent, TaskRun, WorkflowDefinition, WorkflowRun
 from resilio.db.session import Database
 from resilio.main import create_app
 from resilio.readiness import ReadinessResult
+from resilio.scheduler import Scheduler
+from resilio.workflow.execution import TaskExecutionService
 
 pytestmark = pytest.mark.integration
 
@@ -217,3 +221,119 @@ async def test_worker_registration_and_listing(database: Database) -> None:
     assert registered.json()["active_tasks"] == 0
     assert listed.status_code == 200
     assert listed.json() == [registered.json()]
+
+
+async def test_authentication_enforces_separate_public_and_internal_credentials(
+    database: Database,
+) -> None:
+    settings = Settings(
+        auth_enabled=True,
+        public_api_keys=["tenant-secret-key"],
+        internal_worker_token="worker-secret-token",
+    )
+    application = create_app(
+        settings=settings,
+        database=database,
+        readiness=ReadyDependencies(),
+    )
+    worker_payload = {
+        "worker_id": str(uuid4()),
+        "hostname": "secure-worker",
+        "capacity": 2,
+        "metadata": {},
+    }
+    async with LifespanManager(application):
+        async with AsyncClient(
+            transport=ASGITransport(app=application), base_url="http://test"
+        ) as client:
+            unauth_public = await client.get("/v1/workers")
+            wrong_token_public = await client.get(
+                "/v1/workers",
+                headers={"X-API-Key": "worker-secret-token"},
+            )
+            valid_public = await client.get(
+                "/v1/workers",
+                headers={"X-API-Key": "tenant-secret-key"},
+            )
+            unauth_internal = await client.post(
+                "/internal/workers/register",
+                json=worker_payload,
+            )
+            tenant_on_internal = await client.post(
+                "/internal/workers/register",
+                json=worker_payload,
+                headers={"Authorization": "Bearer tenant-secret-key"},
+            )
+            valid_internal = await client.post(
+                "/internal/workers/register",
+                json=worker_payload,
+                headers={"X-Worker-Token": "worker-secret-token"},
+            )
+            health = await client.get("/health")
+
+    assert unauth_public.status_code == 401
+    assert wrong_token_public.status_code == 401
+    assert valid_public.status_code == 200
+    assert unauth_internal.status_code == 401
+    assert tenant_on_internal.status_code == 401
+    assert valid_internal.status_code == 201
+    assert health.status_code == 200
+
+
+async def test_websocket_event_stream_emits_ordered_durable_events(
+    database: Database,
+) -> None:
+    tenant_id = uuid4()
+    application = create_app(database=database, readiness=ReadyDependencies())
+    async with LifespanManager(application):
+        async with AsyncClient(
+            transport=ASGITransport(app=application), base_url="http://test"
+        ) as client:
+            definition = await client.post(
+                "/v1/workflow-definitions",
+                json={
+                    "name": "ws_stream",
+                    "tasks": [{"id": "only", "handler": "noop"}],
+                },
+            )
+            started = await client.post(
+                "/v1/workflow-runs",
+                json={
+                    "workflow_definition_id": definition.json()["id"],
+                    "tenant_id": str(tenant_id),
+                    "input": {},
+                },
+            )
+            workflow_run_id = started.json()["workflow_run_id"]
+
+    [task_run_id] = await Scheduler(database).schedule_ready_tasks()
+    execution = TaskExecutionService(database)
+    await execution.claim_task(task_run_id)
+    await execution.complete_task(task_run_id)
+
+    def collect_ws_events() -> list[dict[str, object]]:
+        ws_app = create_app(
+            database=Database(database.engine.url.render_as_string(hide_password=False)),
+            readiness=ReadyDependencies(),
+        )
+        received: list[dict[str, object]] = []
+        with TestClient(ws_app) as sync_client:
+            with sync_client.websocket_connect(
+                f"/v1/events?workflow_run_id={workflow_run_id}&limit=6"
+            ) as websocket:
+                for _ in range(6):
+                    received.append(websocket.receive_json())
+        return received
+
+    envelopes = await asyncio.to_thread(collect_ws_events)
+    assert len(envelopes) == 6
+    assert all(envelope["schema_version"] == "1.0" for envelope in envelopes)
+    assert [envelope["event"]["event_type"] for envelope in envelopes] == [  # type: ignore[index]
+        "WORKFLOW_STARTED",
+        "TASK_READY",
+        "TASK_QUEUED",
+        "TASK_CLAIMED",
+        "TASK_SUCCEEDED",
+        "WORKFLOW_SUCCEEDED",
+    ]
+    assert [envelope["event"]["sequence"] for envelope in envelopes] == [0, 1, 2, 3, 4, 5]  # type: ignore[index]

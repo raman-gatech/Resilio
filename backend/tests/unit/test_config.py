@@ -1,3 +1,4 @@
+from resilio.api.dependencies import verify_internal_credential, verify_public_credential
 from resilio.config import Settings
 
 
@@ -22,6 +23,10 @@ def test_settings_use_resilio_defaults() -> None:
     assert settings.default_tenant_max_running_tasks == 100
     assert settings.default_tenant_max_queued_tasks == 1_000
     assert settings.priority_aging_seconds == 60
+    assert settings.event_stream_poll_interval_seconds == 0.25
+    assert settings.auth_enabled is False
+    assert settings.public_api_keys == []
+    assert settings.internal_worker_token is None
 
 
 def test_settings_read_resilio_environment(monkeypatch: object) -> None:
@@ -30,3 +35,23 @@ def test_settings_read_resilio_environment(monkeypatch: object) -> None:
     settings = Settings()
 
     assert settings.log_level == "DEBUG"
+
+
+def test_credential_verification_separates_public_and_internal_tokens() -> None:
+    disabled = Settings(auth_enabled=False)
+    assert verify_public_credential(disabled, None) is True
+    assert verify_internal_credential(disabled, None) is True
+
+    enabled = Settings(
+        auth_enabled=True,
+        public_api_keys=["tenant-key-1", "tenant-key-2"],
+        internal_worker_token="worker-secret-token",
+    )
+    assert verify_public_credential(enabled, None) is False
+    assert verify_public_credential(enabled, "worker-secret-token") is False
+    assert verify_public_credential(enabled, "tenant-key-1") is True
+    assert verify_public_credential(enabled, "tenant-key-2") is True
+
+    assert verify_internal_credential(enabled, None) is False
+    assert verify_internal_credential(enabled, "tenant-key-1") is False
+    assert verify_internal_credential(enabled, "worker-secret-token") is True

@@ -8,6 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from prometheus_client import make_asgi_app
 
 from resilio import __version__
+from resilio.api.events import router as events_router
 from resilio.api.health import router as health_router
 from resilio.api.operations import router as operations_router
 from resilio.api.workers import router as worker_router
@@ -67,6 +68,7 @@ def create_app(
     application.include_router(workflow_router)
     application.include_router(internal_workflow_router)
     application.include_router(worker_router)
+    application.include_router(events_router)
     application.mount("/metrics", make_asgi_app())
     return application
 

@@ -39,6 +39,7 @@ packages = ["src/resilio"]
 [tool.pytest.ini_options]
 addopts = "-ra --strict-config --strict-markers"
 asyncio_mode = "auto"
+pythonpath = ["src"]
 markers = [
   "integration: requires isolated PostgreSQL and Redis integration services",
 ]

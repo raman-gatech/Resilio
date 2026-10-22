@@ -88,9 +88,12 @@ single wide workflow requires every task completion to lock its workflow row
 for ordered event allocation and terminal-state determination. That
 workflow-level serialization is the first remaining bottleneck.
 
-A future counter-based completion design could remove that hot row, but it must
-preserve event ordering, fan-in activation, cancellation behavior, and
-exactly-one workflow completion.
+To mitigate completion and heartbeat contention on wide workflows, `workflow_runs`
+persists a non-negative `remaining_tasks` counter decremented atomically on task
+success (`UPDATE workflow_runs SET remaining_tasks = remaining_tasks - 1 ... RETURNING remaining_tasks`),
+eliminating full `COUNT(*)` scans of `task_runs` on every completion, and worker
+lease heartbeats validate ownership without taking an exclusive `FOR UPDATE`
+lock on the parent `workflow_runs` row.
 
 ## Failure recovery result
 

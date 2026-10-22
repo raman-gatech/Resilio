@@ -188,6 +188,48 @@ New tenants receive the configured defaults on their first submission. The
 scheduler enforces the queued limit; workers enforce the running limit while
 counting both `RUNNING` and `CANCEL_REQUESTED` tasks as occupied capacity.
 
+## Live event stream (`WS /v1/events`)
+
+`WS /v1/events` streams durable `ExecutionEvent` records committed to PostgreSQL
+in deterministic sequence order. Clients may pass optional query parameters:
+
+- `workflow_run_id`: stream only events belonging to one workflow execution;
+- `after_sequence`: resume after a known workflow event sequence;
+- `limit`: close cleanly after delivering a bounded number of events;
+- `api_key`: authenticate browser WebSocket connections when `RESILIO_AUTH_ENABLED=true`.
+
+Each message is a versioned JSON envelope:
+
+```json
+{
+  "schema_version": "1.0",
+  "type": "execution_event",
+  "event": {
+    "id": "<event-uuid>",
+    "workflow_run_id": "<workflow-run-uuid>",
+    "task_run_id": "<task-run-uuid>",
+    "sequence": 4,
+    "event_type": "TASK_SUCCEEDED",
+    "metadata": {
+      "task_key": "payment"
+    },
+    "timestamp": "2026-08-23T12:00:01Z"
+  }
+}
+```
+
+## Authentication
+
+When `RESILIO_AUTH_ENABLED=true`:
+
+- Public `/v1/*` endpoints require a configured tenant key via `X-API-Key: <key>`
+  or `Authorization: Bearer <key>` (`RESILIO_PUBLIC_API_KEYS`).
+- Internal `/internal/*` endpoints require the separate worker/control token via
+  `X-Worker-Token: <token>` or `Authorization: Bearer <token>`
+  (`RESILIO_INTERNAL_WORKER_TOKEN`).
+- Public tenant keys cannot call `/internal/*` routes, and internal worker
+  tokens cannot call `/v1/*` routes.
+
 ## Operations endpoints
 
 ```text

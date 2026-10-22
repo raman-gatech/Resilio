@@ -119,6 +119,12 @@ export interface ExecutionEvent {
   timestamp: string;
 }
 
+export interface LiveEventEnvelope {
+  schema_version: string;
+  type: "execution_event";
+  event: ExecutionEvent;
+}
+
 export interface Worker {
   id: string;
   hostname: string;

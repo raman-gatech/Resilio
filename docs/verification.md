@@ -31,6 +31,8 @@ workflow dispatch and uploads its reports as artifacts.
 | Retries, deadlines, and dead letters | Deterministic backoff, exhaustion, timeout, and late-result tests |
 | Cancellation and idempotency | Completion/cancellation and duplicate-submission races |
 | Tenant isolation and backpressure | Fairness, quota, priority-aging, and saturation tests |
+| Public and internal authentication | Credential isolation and header/query verification tests |
+| Live event streaming (`WS /v1/events`) | Ordered durable sequence and WebSocket contract tests |
 | Metrics, logs, and traces | Metric delta, redaction, schema, and trace-continuity tests |
 | Operations console | Vitest component tests and Playwright user journeys |
 | Crash recovery | Live scheduler, dispatcher, worker, Redis, and network fault scenarios |
@@ -48,7 +50,7 @@ workflow dispatch and uploads its reports as artifacts.
 - A reassigned task rejects writes from the previous worker's fencing token.
 - Concurrent identical idempotent submissions create one workflow run.
 
-The latest reference run passed 74 backend unit/property tests, 52 integration
-tests, six frontend component tests, six browser journeys, and all seven live
+The latest reference run passed 75 backend unit/property tests, 55 integration
+tests, seven frontend component tests, six browser journeys, and all seven live
 failure scenarios. Exact benchmark methodology and machine-specific results are
 documented in [`performance.md`](performance.md).

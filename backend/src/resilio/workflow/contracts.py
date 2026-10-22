@@ -153,6 +153,14 @@ class ExecutionEventResponse(BaseModel):
     timestamp: datetime
 
 
+class LiveEventEnvelope(BaseModel):
+    """Versioned WebSocket envelope carrying one durable execution event."""
+
+    schema_version: str = "1.0"
+    type: str = "execution_event"
+    event: ExecutionEventResponse
+
+
 class TaskAttemptResponse(BaseModel):
     """Durable history for one execution attempt."""
 

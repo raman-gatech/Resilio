@@ -18,7 +18,7 @@ export function WorkflowDetailPage() {
     const [definition, tasks, events] = await Promise.all([api.definition(run.workflow_definition_id), api.tasks(runId), api.events(runId)]);
     return { run, definition, tasks, events };
   }, [runId]);
-  const { data, error, loading, refresh } = useResource(load, 2000);
+  const { data, error, loading, refresh } = useResource(load, 2000, runId);
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
   const [cancelling, setCancelling] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);

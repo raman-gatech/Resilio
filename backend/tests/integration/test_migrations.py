@@ -126,3 +126,15 @@ def test_trace_context_upgrades_from_control_schema() -> None:
 
     command.upgrade(configuration, "head")
     assert "trace_context" in asyncio.run(column_names(url, "workflow_runs"))
+
+
+def test_remaining_tasks_and_event_stream_index_upgrade_from_trace_context() -> None:
+    url = integration_database_url()
+    configuration = migration_config(url)
+
+    command.upgrade(configuration, "head")
+    command.downgrade(configuration, "20260823_0009")
+    assert "remaining_tasks" not in asyncio.run(column_names(url, "workflow_runs"))
+
+    command.upgrade(configuration, "head")
+    assert "remaining_tasks" in asyncio.run(column_names(url, "workflow_runs"))

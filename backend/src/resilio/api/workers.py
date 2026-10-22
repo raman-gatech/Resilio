@@ -2,8 +2,9 @@
 
 from uuid import UUID
 
-from fastapi import APIRouter, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 
+from resilio.api.dependencies import require_internal_token, require_public_api_key
 from resilio.db.session import Database
 from resilio.worker.contracts import (
     WorkerDetailResponse,
@@ -20,14 +21,22 @@ def _registry(request: Request) -> WorkerRegistry:
     return WorkerRegistry(database)
 
 
-@router.get("/v1/workers", response_model=list[WorkerResponse])
+@router.get(
+    "/v1/workers",
+    response_model=list[WorkerResponse],
+    dependencies=[Depends(require_public_api_key)],
+)
 async def list_workers(request: Request) -> list[WorkerResponse]:
     """List registered worker capacity and execution counters."""
 
     return await _registry(request).list_workers()
 
 
-@router.get("/v1/workers/{worker_id}", response_model=WorkerDetailResponse)
+@router.get(
+    "/v1/workers/{worker_id}",
+    response_model=WorkerDetailResponse,
+    dependencies=[Depends(require_public_api_key)],
+)
 async def get_worker(worker_id: UUID, request: Request) -> WorkerDetailResponse:
     """Return a worker snapshot and its currently assigned tasks."""
 
@@ -44,6 +53,7 @@ async def get_worker(worker_id: UUID, request: Request) -> WorkerDetailResponse:
     "/internal/workers/register",
     response_model=WorkerResponse,
     status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_internal_token)],
 )
 async def register_worker(
     registration: WorkerRegistrationRequest,

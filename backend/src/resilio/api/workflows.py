@@ -3,9 +3,14 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Header, HTTPException, Query, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
 
-from resilio.api.dependencies import ApplicationSettings, DatabaseSession
+from resilio.api.dependencies import (
+    ApplicationSettings,
+    DatabaseSession,
+    require_internal_token,
+    require_public_api_key,
+)
 from resilio.observability.metrics import (
     WORKFLOW_CANCELLATIONS,
     WORKFLOWS_SUBMITTED,
@@ -37,8 +42,16 @@ from resilio.workflow.errors import (
 )
 from resilio.workflow.service import WorkflowService
 
-router = APIRouter(prefix="/v1", tags=["workflows"])
-internal_router = APIRouter(prefix="/internal", tags=["workflows"])
+router = APIRouter(
+    prefix="/v1",
+    tags=["workflows"],
+    dependencies=[Depends(require_public_api_key)],
+)
+internal_router = APIRouter(
+    prefix="/internal",
+    tags=["workflows"],
+    dependencies=[Depends(require_internal_token)],
+)
 IdempotencyKey = Annotated[
     str | None,
     Header(alias="Idempotency-Key", min_length=1, max_length=255),

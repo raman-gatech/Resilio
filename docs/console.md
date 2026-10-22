@@ -27,9 +27,10 @@ The detail view combines four durable resources: the workflow run, immutable
 definition, current task runs, and ordered execution events. React Flow lays out
 the definition by dependency level and colors each node from its current task
 status. Selecting a node or task row opens a drawer with ownership, lease,
-retry, latest error, and complete attempt history. The view polls every two
+retry, latest error, and complete attempt history. The view subscribes to
+`WS /v1/events` for immediate event-driven rehydration and also polls every two
 seconds so worker failure, retry, reassignment, and cancellation remain visible
-without making WebSockets a hidden prerequisite.
+even if WebSockets are blocked.
 
 Event sequence—not client time—is still the authoritative ordering. The UI
 renders newest first for operational scanning while retaining sequence metadata.
