@@ -22,6 +22,7 @@ from resilio.db.models import (
 from resilio.db.session import Database
 from resilio.observability.metrics import LEASE_EXPIRATIONS
 from resilio.workflow.events import append_execution_event
+from resilio.workflow.execution import TaskExecutionService
 from resilio.workflow.retry import retry_delay_seconds
 from resilio.workflow.state_machine import transition_task, transition_workflow
 
@@ -274,6 +275,10 @@ class LeaseReaper:
                             workflow_run_id=workflow_run.id,
                             event_type="WORKFLOW_FAILED",
                             metadata={"failed_task_key": task_run.task_key},
+                        )
+                        await TaskExecutionService._trigger_saga_compensations(
+                            session,
+                            workflow_run=workflow_run,
                         )
                 return True
 

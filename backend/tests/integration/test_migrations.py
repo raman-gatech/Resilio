@@ -51,6 +51,7 @@ def test_migration_round_trip() -> None:
         "task_attempts",
         "tenant_quotas",
         "submission_idempotency",
+        "workflow_schedules",
     } <= asyncio.run(table_names(url))
 
 
@@ -138,3 +139,19 @@ def test_remaining_tasks_and_event_stream_index_upgrade_from_trace_context() -> 
 
     command.upgrade(configuration, "head")
     assert "remaining_tasks" in asyncio.run(column_names(url, "workflow_runs"))
+
+
+def test_schedules_sagas_and_fanout_upgrade_from_remaining_tasks() -> None:
+    url = integration_database_url()
+    configuration = migration_config(url)
+
+    command.upgrade(configuration, "head")
+    command.downgrade(configuration, "20260823_0010")
+    assert "workflow_schedules" not in asyncio.run(table_names(url))
+    assert "compensation_handler" not in asyncio.run(column_names(url, "task_definitions"))
+    assert "dynamic_handler" not in asyncio.run(column_names(url, "task_runs"))
+
+    command.upgrade(configuration, "head")
+    assert "workflow_schedules" in asyncio.run(table_names(url))
+    assert "compensation_handler" in asyncio.run(column_names(url, "task_definitions"))
+    assert "dynamic_handler" in asyncio.run(column_names(url, "task_runs"))

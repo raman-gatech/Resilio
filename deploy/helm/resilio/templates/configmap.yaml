@@ -1,0 +1,11 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-resilio-config
+data:
+  RESILIO_DATABASE_URL: {{ .Values.config.databaseUrl | quote }}
+  RESILIO_REDIS_URL: {{ .Values.config.redisUrl | quote }}
+  RESILIO_LOG_LEVEL: {{ .Values.config.logLevel | quote }}
+  RESILIO_PUBLIC_API_KEYS: {{ .Values.config.publicApiKeys | quote }}
+  RESILIO_INTERNAL_WORKER_TOKEN: {{ .Values.config.internalWorkerToken | quote }}
+

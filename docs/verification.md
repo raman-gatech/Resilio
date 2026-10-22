@@ -33,6 +33,7 @@ workflow dispatch and uploads its reports as artifacts.
 | Tenant isolation and backpressure | Fairness, quota, priority-aging, and saturation tests |
 | Public and internal authentication | Credential isolation and header/query verification tests |
 | Live event streaming (`WS /v1/events`) | Ordered durable sequence and WebSocket contract tests |
+| Cron schedules, dynamic fan-out, sagas, container handler | Unit and integration tests (`test_cron.py`, `test_workflow_api.py`) |
 | Metrics, logs, and traces | Metric delta, redaction, schema, and trace-continuity tests |
 | Operations console | Vitest component tests and Playwright user journeys |
 | Crash recovery | Live scheduler, dispatcher, worker, Redis, and network fault scenarios |

@@ -199,7 +199,7 @@ class TaskExecutionService:
                     task_run_id=task_run.id,
                     workflow_run_id=task_run.workflow_run_id,
                     task_key=task_run.task_key,
-                    handler=task_definition.handler,
+                    handler=task_run.dynamic_handler or task_definition.handler,
                     input_data=task_run.input_data,
                     configuration=task_definition.configuration,
                     timeout_seconds=task_definition.timeout_seconds,
@@ -286,6 +286,13 @@ class TaskExecutionService:
                     worker.active_tasks -= 1
                     worker.completed_tasks += 1
 
+                spawned_count = await self._spawn_dynamic_tasks(
+                    session,
+                    workflow_run=workflow_run,
+                    parent_task_run=task_run,
+                    output=output,
+                )
+
                 child_task_runs = list(
                     (
                         await session.scalars(
@@ -332,7 +339,7 @@ class TaskExecutionService:
                 remaining_tasks = await session.scalar(
                     update(WorkflowRun)
                     .where(WorkflowRun.id == workflow_run.id)
-                    .values(remaining_tasks=WorkflowRun.remaining_tasks - 1)
+                    .values(remaining_tasks=WorkflowRun.remaining_tasks + spawned_count - 1)
                     .returning(WorkflowRun.remaining_tasks)
                     .execution_options(synchronize_session=False)
                 )
@@ -342,13 +349,20 @@ class TaskExecutionService:
                     )
                 workflow_run.remaining_tasks = remaining_tasks
                 if remaining_tasks == 0:
-                    transition_workflow(workflow_run, WorkflowStatus.SUCCEEDED)
-                    workflow_run.finished_at = now
-                    await append_execution_event(
-                        session,
-                        workflow_run_id=workflow_run.id,
-                        event_type="WORKFLOW_SUCCEEDED",
-                    )
+                    if workflow_run.status == WorkflowStatus.RUNNING:
+                        transition_workflow(workflow_run, WorkflowStatus.SUCCEEDED)
+                        workflow_run.finished_at = now
+                        await append_execution_event(
+                            session,
+                            workflow_run_id=workflow_run.id,
+                            event_type="WORKFLOW_SUCCEEDED",
+                        )
+                    elif workflow_run.status == WorkflowStatus.FAILED:
+                        await append_execution_event(
+                            session,
+                            workflow_run_id=workflow_run.id,
+                            event_type="SAGA_COMPENSATION_COMPLETED",
+                        )
 
     async def fail_task(
         self,
@@ -487,14 +501,19 @@ class TaskExecutionService:
                             "error_type": error_type,
                         },
                     )
-                    transition_workflow(workflow_run, WorkflowStatus.FAILED)
-                    workflow_run.finished_at = now
-                    await append_execution_event(
-                        session,
-                        workflow_run_id=workflow_run.id,
-                        event_type="WORKFLOW_FAILED",
-                        metadata={"failed_task_key": task_run.task_key},
-                    )
+                    if workflow_run.status == WorkflowStatus.RUNNING:
+                        transition_workflow(workflow_run, WorkflowStatus.FAILED)
+                        workflow_run.finished_at = now
+                        await append_execution_event(
+                            session,
+                            workflow_run_id=workflow_run.id,
+                            event_type="WORKFLOW_FAILED",
+                            metadata={"failed_task_key": task_run.task_key},
+                        )
+                        await self._trigger_saga_compensations(
+                            session,
+                            workflow_run=workflow_run,
+                        )
                 return TaskFailureResult(
                     status=task_run.status,
                     next_retry_at=next_retry_at,
@@ -644,3 +663,130 @@ class TaskExecutionService:
                 f"Worker '{assigned_worker_id}' has no active capacity to release"
             )
         return worker
+
+    @staticmethod
+    async def _spawn_dynamic_tasks(
+        session: AsyncSession,
+        *,
+        workflow_run: WorkflowRun,
+        parent_task_run: TaskRun,
+        output: dict[str, Any] | None,
+    ) -> int:
+        """Materialize runtime dynamic fan-out sub-tasks emitted by a completed task."""
+
+        if not output or not isinstance(output.get("dynamic_tasks"), list):
+            return 0
+        specs = output["dynamic_tasks"]
+        spawned = 0
+        for index, raw_spec in enumerate(specs):
+            if not isinstance(raw_spec, dict):
+                continue
+            sub_id = str(raw_spec.get("id") or f"item_{index}")
+            handler_name = str(raw_spec.get("handler") or "noop")
+            sub_input = raw_spec.get("input")
+            task_input = (
+                dict(sub_input)
+                if isinstance(sub_input, dict)
+                else parent_task_run.input_data.copy()
+            )
+            dynamic_key = f"{parent_task_run.task_key}__fanout__{sub_id}"
+            existing = await session.scalar(
+                select(TaskRun.id).where(
+                    TaskRun.workflow_run_id == workflow_run.id,
+                    TaskRun.task_key == dynamic_key,
+                )
+            )
+            if existing is not None:
+                continue
+            dynamic_task = TaskRun(
+                workflow_run_id=workflow_run.id,
+                task_definition_id=parent_task_run.task_definition_id,
+                task_key=dynamic_key,
+                dynamic_handler=handler_name,
+                status=TaskStatus.READY,
+                priority=parent_task_run.priority,
+                remaining_dependencies=0,
+                attempt_count=0,
+                max_attempts=parent_task_run.max_attempts,
+                input_data=task_input,
+            )
+            session.add(dynamic_task)
+            await session.flush()
+            await append_execution_event(
+                session,
+                workflow_run_id=workflow_run.id,
+                task_run_id=dynamic_task.id,
+                event_type="TASK_READY",
+                metadata={
+                    "task_key": dynamic_key,
+                    "reason": "dynamic_fan_out",
+                    "parent_task_key": parent_task_run.task_key,
+                },
+            )
+            spawned += 1
+        return spawned
+
+    @staticmethod
+    async def _trigger_saga_compensations(
+        session: AsyncSession,
+        *,
+        workflow_run: WorkflowRun,
+    ) -> int:
+        """Schedule saga compensation tasks for succeeded tasks with a compensation handler."""
+
+        succeeded_rows = (
+            await session.execute(
+                select(TaskRun, TaskDefinition)
+                .join(TaskDefinition, TaskDefinition.id == TaskRun.task_definition_id)
+                .where(
+                    TaskRun.workflow_run_id == workflow_run.id,
+                    TaskRun.status == TaskStatus.SUCCEEDED,
+                    TaskRun.dynamic_handler.is_(None),
+                    TaskDefinition.compensation_handler.is_not(None),
+                )
+                .order_by(TaskRun.completed_at.desc(), TaskRun.task_key.asc())
+            )
+        ).all()
+        scheduled = 0
+        for completed_task, definition in succeeded_rows:
+            comp_key = f"{completed_task.task_key}__compensate"
+            existing = await session.scalar(
+                select(TaskRun.id).where(
+                    TaskRun.workflow_run_id == workflow_run.id,
+                    TaskRun.task_key == comp_key,
+                )
+            )
+            if existing is not None or definition.compensation_handler is None:
+                continue
+            comp_input = completed_task.input_data.copy()
+            if completed_task.output_data is not None:
+                comp_input["compensated_output"] = completed_task.output_data
+            comp_task = TaskRun(
+                workflow_run_id=workflow_run.id,
+                task_definition_id=definition.id,
+                task_key=comp_key,
+                dynamic_handler=definition.compensation_handler,
+                status=TaskStatus.READY,
+                priority=completed_task.priority + 10,
+                remaining_dependencies=0,
+                attempt_count=0,
+                max_attempts=definition.max_attempts,
+                input_data=comp_input,
+            )
+            session.add(comp_task)
+            await session.flush()
+            await append_execution_event(
+                session,
+                workflow_run_id=workflow_run.id,
+                task_run_id=comp_task.id,
+                event_type="SAGA_COMPENSATION_READY",
+                metadata={
+                    "task_key": comp_key,
+                    "compensates_task_key": completed_task.task_key,
+                    "handler": definition.compensation_handler,
+                },
+            )
+            scheduled += 1
+        if scheduled:
+            workflow_run.remaining_tasks = scheduled
+        return scheduled

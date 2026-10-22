@@ -1,5 +1,6 @@
 import asyncio
 from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 import pytest
@@ -337,3 +338,157 @@ async def test_websocket_event_stream_emits_ordered_durable_events(
         "WORKFLOW_SUCCEEDED",
     ]
     assert [envelope["event"]["sequence"] for envelope in envelopes] == [0, 1, 2, 3, 4, 5]  # type: ignore[index]
+
+
+async def test_workflow_schedules_create_list_trigger_and_delete(
+    database: Database,
+) -> None:
+    tenant_id = uuid4()
+    application = create_app(database=database, readiness=ReadyDependencies())
+    async with LifespanManager(application):
+        async with AsyncClient(
+            transport=ASGITransport(app=application), base_url="http://test"
+        ) as client:
+            definition = await client.post(
+                "/v1/workflow-definitions",
+                json={
+                    "name": "scheduled_job",
+                    "tasks": [{"id": "step_one", "handler": "noop"}],
+                },
+            )
+            created = await client.post(
+                "/v1/workflow-schedules",
+                json={
+                    "name": "every_minute",
+                    "workflow_definition_id": definition.json()["id"],
+                    "tenant_id": str(tenant_id),
+                    "cron_expression": "* * * * *",
+                    "input": {"origin": "cron"},
+                },
+            )
+            assert created.status_code == 201
+            schedule_id = created.json()["id"]
+
+            listed = await client.get(
+                "/v1/workflow-schedules", params={"tenant_id": str(tenant_id)}
+            )
+            assert listed.status_code == 200
+            assert len(listed.json()) == 1
+
+            future_now = datetime.now(UTC) + timedelta(minutes=2)
+            scheduler = Scheduler(database, now=lambda: future_now)
+            triggered = await scheduler.trigger_due_schedules()
+            assert len(triggered) == 1
+
+            deleted = await client.delete(f"/v1/workflow-schedules/{schedule_id}")
+            assert deleted.status_code == 204
+
+
+async def test_dynamic_fanout_and_saga_compensation_execution(
+    database: Database,
+) -> None:
+    tenant_id = uuid4()
+    application = create_app(database=database, readiness=ReadyDependencies())
+    async with LifespanManager(application):
+        async with AsyncClient(
+            transport=ASGITransport(app=application), base_url="http://test"
+        ) as client:
+            fanout_def = await client.post(
+                "/v1/workflow-definitions",
+                json={
+                    "name": "fanout_workflow",
+                    "tasks": [{"id": "splitter", "handler": "fanout"}],
+                },
+            )
+            fanout_run_resp = await client.post(
+                "/v1/workflow-runs",
+                json={
+                    "workflow_definition_id": fanout_def.json()["id"],
+                    "tenant_id": str(tenant_id),
+                    "input": {},
+                },
+            )
+            fanout_run_id = fanout_run_resp.json()["workflow_run_id"]
+
+            saga_def = await client.post(
+                "/v1/workflow-definitions",
+                json={
+                    "name": "saga_workflow",
+                    "tasks": [
+                        {
+                            "id": "reserve_inventory",
+                            "handler": "noop",
+                            "compensation_handler": "echo",
+                        },
+                        {
+                            "id": "charge_payment",
+                            "handler": "noop",
+                            "depends_on": ["reserve_inventory"],
+                            "max_attempts": 1,
+                        },
+                    ],
+                },
+            )
+            saga_run_resp = await client.post(
+                "/v1/workflow-runs",
+                json={
+                    "workflow_definition_id": saga_def.json()["id"],
+                    "tenant_id": str(tenant_id),
+                    "input": {"order_id": "ord-1"},
+                },
+            )
+            saga_run_id = saga_run_resp.json()["workflow_run_id"]
+
+    scheduler = Scheduler(database)
+    execution = TaskExecutionService(database)
+
+    # Execute fanout workflow + its 2 dynamically spawned tasks
+    scheduled = await scheduler.schedule_ready_tasks()
+    assert len(scheduled) == 2  # splitter + reserve_inventory
+    for task_id in scheduled:
+        claimed = await execution.claim_task(task_id)
+        if claimed.task_key == "splitter":
+            await execution.complete_task(
+                task_id,
+                output={
+                    "dynamic_tasks": [
+                        {"id": "a", "handler": "noop", "input": {"shard": "a"}},
+                        {"id": "b", "handler": "noop", "input": {"shard": "b"}},
+                    ]
+                },
+            )
+        else:
+            await execution.complete_task(task_id, output={"reserved": True})
+
+    next_batch = await scheduler.schedule_ready_tasks()
+    assert len(next_batch) == 3  # 2 dynamic fanout tasks + charge_payment
+    for task_id in next_batch:
+        claimed = await execution.claim_task(task_id)
+        if claimed.task_key == "charge_payment":
+            await execution.fail_task(
+                task_id,
+                error_type="PaymentDeclined",
+                error_message="Card declined",
+                retryable=False,
+            )
+        else:
+            await execution.complete_task(task_id, output={"done": True})
+
+    # Schedule and complete the saga compensation task for reserve_inventory
+    comp_batch = await scheduler.schedule_ready_tasks()
+    assert len(comp_batch) == 1
+    comp_claimed = await execution.claim_task(comp_batch[0])
+    assert comp_claimed.task_key == "reserve_inventory__compensate"
+    assert comp_claimed.handler == "echo"
+    await execution.complete_task(comp_batch[0], output={"compensated": True})
+
+    async with AsyncClient(
+        transport=ASGITransport(app=application), base_url="http://test"
+    ) as client:
+        fanout_detail = await client.get(f"/v1/workflow-runs/{fanout_run_id}")
+        assert fanout_detail.json()["status"] == "SUCCEEDED"
+
+        saga_events = await client.get(f"/v1/workflow-runs/{saga_run_id}/events")
+        event_types = [e["event_type"] for e in saga_events.json()]
+        assert "SAGA_COMPENSATION_READY" in event_types
+        assert "SAGA_COMPENSATION_COMPLETED" in event_types

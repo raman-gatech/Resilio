@@ -29,7 +29,10 @@ from resilio.workflow.contracts import (
     WorkflowRunCreate,
     WorkflowRunResponse,
     WorkflowRunSummaryResponse,
+    WorkflowScheduleCreate,
+    WorkflowScheduleResponse,
 )
+from resilio.workflow.cron import CronValidationError
 from resilio.workflow.dag import DagValidationError
 from resilio.workflow.errors import (
     DeadLetterRetryConflictError,
@@ -39,6 +42,8 @@ from resilio.workflow.errors import (
     WorkflowCancellationConflictError,
     WorkflowDefinitionNotFoundError,
     WorkflowRunNotFoundError,
+    WorkflowScheduleConflictError,
+    WorkflowScheduleNotFoundError,
 )
 from resilio.workflow.service import WorkflowService
 
@@ -312,6 +317,64 @@ async def retry_dead_letter_task(
             detail={"code": "submission_overloaded", "message": str(error)},
             headers={"Retry-After": "1"},
         ) from error
+
+
+@router.post(
+    "/workflow-schedules",
+    response_model=WorkflowScheduleResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def create_workflow_schedule(
+    request: WorkflowScheduleCreate,
+    session: DatabaseSession,
+    settings: ApplicationSettings,
+) -> WorkflowScheduleResponse:
+    """Create a recurring cron schedule for a workflow definition."""
+
+    try:
+        return await _configured_service(session, settings).create_schedule(request)
+    except WorkflowDefinitionNotFoundError as error:
+        raise _not_found(error) from error
+    except CronValidationError as error:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail={"code": "invalid_cron", "message": str(error)},
+        ) from error
+    except WorkflowScheduleConflictError as error:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={"code": "schedule_conflict", "message": str(error)},
+        ) from error
+
+
+@router.get(
+    "/workflow-schedules",
+    response_model=list[WorkflowScheduleResponse],
+)
+async def list_workflow_schedules(
+    session: DatabaseSession,
+    limit: int = Query(default=100, ge=1, le=500),
+    tenant_id: UUID | None = None,
+) -> list[WorkflowScheduleResponse]:
+    """List recurring cron schedules."""
+
+    return await WorkflowService(session).list_schedules(limit=limit, tenant_id=tenant_id)
+
+
+@router.delete(
+    "/workflow-schedules/{schedule_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+async def delete_workflow_schedule(
+    schedule_id: UUID,
+    session: DatabaseSession,
+) -> None:
+    """Delete a recurring cron schedule."""
+
+    try:
+        await WorkflowService(session).delete_schedule(schedule_id)
+    except WorkflowScheduleNotFoundError as error:
+        raise _not_found(error) from error
 
 
 @internal_router.put(

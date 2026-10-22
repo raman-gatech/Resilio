@@ -55,9 +55,9 @@ async def database() -> AsyncIterator[Database]:
     async with database.engine.begin() as connection:
         await connection.execute(
             text(
-                "TRUNCATE submission_idempotency, outbox_events, execution_events, "
-                "task_attempts, task_runs, workflow_runs, tenant_quotas, task_dependencies, "
-                "task_definitions, workflow_definitions, workers CASCADE"
+                "TRUNCATE workflow_schedules, submission_idempotency, outbox_events, "
+                "execution_events, task_attempts, task_runs, workflow_runs, tenant_quotas, "
+                "task_dependencies, task_definitions, workflow_definitions, workers CASCADE"
             )
         )
     try:

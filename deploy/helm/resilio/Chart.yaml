@@ -1,0 +1,7 @@
+apiVersion: v2
+name: resilio
+description: Resilio distributed workflow orchestration and fault-tolerant task execution engine
+type: application
+version: 0.2.0
+appVersion: "0.2.0"
+

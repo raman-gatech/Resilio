@@ -207,21 +207,24 @@ logical key to downstream systems that support idempotency.
 ## Public API baseline
 
 ```text
-POST /v1/workflow-definitions
-GET  /v1/workflow-definitions/{id}
-POST /v1/workflow-runs
-GET  /v1/workflow-runs/{id}
-GET  /v1/workflow-runs/{id}/tasks
-POST /v1/workflow-runs/{id}/cancel
-GET  /v1/workflow-runs/{id}/events
-GET  /v1/task-runs/{id}/attempts
-GET  /v1/workers
-GET  /v1/dead-letter-tasks
-POST /v1/dead-letter-tasks/{id}/retry
-GET  /health
-GET  /ready
-GET  /metrics
-WS   /v1/events
+POST   /v1/workflow-definitions
+GET    /v1/workflow-definitions/{id}
+POST   /v1/workflow-runs
+GET    /v1/workflow-runs/{id}
+GET    /v1/workflow-runs/{id}/tasks
+POST   /v1/workflow-runs/{id}/cancel
+GET    /v1/workflow-runs/{id}/events
+POST   /v1/workflow-schedules
+GET    /v1/workflow-schedules
+DELETE /v1/workflow-schedules/{id}
+GET    /v1/task-runs/{id}/attempts
+GET    /v1/workers
+GET    /v1/dead-letter-tasks
+POST   /v1/dead-letter-tasks/{id}/retry
+GET    /health
+GET    /ready
+GET    /metrics
+WS     /v1/events
 ```
 
 Dead-letter retry creates a fresh immutable run rather than reopening the
@@ -253,8 +256,10 @@ outbox, dispatcher, Redis message, worker claim, handler, and completion.
 The UI and dashboards display measured state. No benchmark value is hard-coded
 or presented as a real result.
 
-## Stretch scope after v1
+## Extended capabilities
 
-Cron scheduling, dynamic fan-out, sagas/compensation, isolated container task
-execution, Kubernetes/Helm packaging, event-sourced state, and Raft are deferred
-from the v1 scope.
+- **Cron scheduling (`workflow_schedules`):** Durable 5-field UTC cron schedules evaluated atomically under `FOR UPDATE` locks by the scheduler loop.
+- **Dynamic fan-out:** Completed tasks may emit `{"dynamic_tasks": [{"id": "...", "handler": "...", "input": {...}}]}` (or use the `fanout` handler) to spawn runtime sub-tasks and adjust `WorkflowRun.remaining_tasks` transactionally.
+- **Sagas & compensation:** Task definitions may declare an optional `compensation_handler`. When a workflow transitions to `FAILED`, succeeded tasks with a `compensation_handler` automatically spawn `READY` `<task_key>__compensate` tasks and emit `SAGA_COMPENSATION_READY` / `SAGA_COMPENSATION_COMPLETED` execution events.
+- **Isolated container task execution:** The `container` worker handler executes tasks inside isolated OCI containers (`docker run --rm --network none`) with CPU and memory limits.
+- **Kubernetes / Helm packaging:** Deployable Helm chart under [`deploy/helm/resilio/`](../deploy/helm/resilio/).

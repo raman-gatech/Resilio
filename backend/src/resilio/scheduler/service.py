@@ -15,12 +15,17 @@ from resilio.db.models import (
     TaskStatus,
     TenantQuota,
     WorkflowRun,
+    WorkflowSchedule,
     WorkflowStatus,
 )
 from resilio.db.session import Database
 from resilio.observability.logging import log_event
-from resilio.observability.metrics import TASKS_SCHEDULED
+from resilio.observability.metrics import TASKS_SCHEDULED, WORKFLOWS_SUBMITTED
 from resilio.observability.tracing import capture_trace_context, start_span
+from resilio.workflow.contracts import WorkflowRunCreate
+from resilio.workflow.cron import parse_cron
+from resilio.workflow.errors import SubmissionOverloadedError
+from resilio.workflow.service import WorkflowService
 from resilio.workflow.state_machine import transition_task
 
 logger = logging.getLogger(__name__)
@@ -82,7 +87,11 @@ class Scheduler:
                 FROM task_runs AS tr
                 JOIN workflow_runs AS wr ON wr.id = tr.workflow_run_id
                 JOIN tenant_quotas AS tq ON tq.tenant_id = wr.tenant_id
-                WHERE tr.status = 'READY' AND wr.status = 'RUNNING'
+                WHERE tr.status = 'READY'
+                  AND (
+                      wr.status = 'RUNNING'
+                      OR (wr.status = 'FAILED' AND tr.dynamic_handler IS NOT NULL)
+                  )
             )
             SELECT id
             FROM eligible
@@ -141,7 +150,7 @@ class Scheduler:
                 active_workflow_ids = {
                     workflow_id
                     for workflow_id, workflow in workflows.items()
-                    if workflow.status == WorkflowStatus.RUNNING
+                    if workflow.status in {WorkflowStatus.RUNNING, WorkflowStatus.FAILED}
                 }
                 if not active_workflow_ids:
                     return []
@@ -158,6 +167,10 @@ class Scheduler:
                             .with_for_update(skip_locked=True)
                         )
                     ).all()
+                    if (
+                        workflows[task_run.workflow_run_id].status == WorkflowStatus.RUNNING
+                        or task_run.dynamic_handler is not None
+                    )
                 }
                 tenant_ids = sorted(
                     {
@@ -250,6 +263,68 @@ class Scheduler:
                         scheduled.append(task_run.id)
                 return scheduled
 
+    async def trigger_due_schedules(self) -> list[UUID]:
+        """Fire due cron schedules and advance their next_run_at atomically."""
+
+        now = self._now()
+        async with self._database.session() as session:
+            due_ids = list(
+                (
+                    await session.scalars(
+                        select(WorkflowSchedule.id)
+                        .where(
+                            WorkflowSchedule.enabled.is_(True),
+                            WorkflowSchedule.next_run_at <= now,
+                        )
+                        .order_by(WorkflowSchedule.next_run_at.asc(), WorkflowSchedule.id.asc())
+                        .limit(self._batch_size)
+                    )
+                ).all()
+            )
+        triggered_runs: list[UUID] = []
+        for schedule_id in due_ids:
+            run_id = await self._trigger_one_schedule(schedule_id, now)
+            if run_id is not None:
+                triggered_runs.append(run_id)
+        if triggered_runs:
+            WORKFLOWS_SUBMITTED.inc(len(triggered_runs))
+        return triggered_runs
+
+    async def _trigger_one_schedule(
+        self,
+        schedule_id: UUID,
+        now: datetime,
+    ) -> UUID | None:
+        async with self._database.session() as session:
+            async with session.begin():
+                schedule = await session.get(
+                    WorkflowSchedule,
+                    schedule_id,
+                    with_for_update=True,
+                )
+                if schedule is None or not schedule.enabled or schedule.next_run_at > now:
+                    return None
+                spec = parse_cron(schedule.cron_expression)
+                service = WorkflowService(session)
+                try:
+                    await service._ensure_tenant_quota(schedule.tenant_id)
+                    workflow_run = await service._materialize_run(
+                        WorkflowRunCreate(
+                            workflow_definition_id=schedule.workflow_definition_id,
+                            tenant_id=schedule.tenant_id,
+                            input=schedule.input_data.copy(),
+                        ),
+                        now=now,
+                        trace_context=capture_trace_context(),
+                    )
+                except SubmissionOverloadedError:
+                    return None
+                schedule.last_run_at = now
+                schedule.last_workflow_run_id = workflow_run.id
+                schedule.next_run_at = spec.next_run_after(max(now, schedule.next_run_at))
+                await session.flush()
+                return workflow_run.id
+
     async def run_forever(
         self,
         *,
@@ -260,8 +335,9 @@ class Scheduler:
 
         stopping = stop_event or asyncio.Event()
         while not stopping.is_set():
+            triggered = await self.trigger_due_schedules()
             scheduled = await self.schedule_ready_tasks()
-            if scheduled:
+            if triggered or scheduled:
                 continue
             try:
                 await asyncio.wait_for(stopping.wait(), timeout=poll_interval_seconds)

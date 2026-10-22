@@ -7,6 +7,7 @@ from uuid import UUID, uuid4
 
 from sqlalchemy import (
     JSON,
+    Boolean,
     CheckConstraint,
     DateTime,
     Enum,
@@ -123,6 +124,7 @@ class TaskDefinition(Base):
     )
     task_key: Mapped[str] = mapped_column(String(120), nullable=False)
     handler: Mapped[str] = mapped_column(String(255), nullable=False)
+    compensation_handler: Mapped[str | None] = mapped_column(String(255), nullable=True)
     timeout_seconds: Mapped[int] = mapped_column(Integer, nullable=False, default=300)
     max_attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=3)
     retry_base_seconds: Mapped[int] = mapped_column(Integer, nullable=False, default=2)
@@ -286,6 +288,7 @@ class TaskRun(TimestampMixin, Base):
         nullable=False,
     )
     task_key: Mapped[str] = mapped_column(String(120), nullable=False)
+    dynamic_handler: Mapped[str | None] = mapped_column(String(255), nullable=True)
     status: Mapped[TaskStatus] = mapped_column(
         Enum(
             TaskStatus,
@@ -481,4 +484,34 @@ class Worker(Base):
     failed_tasks: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     metadata_: Mapped[dict[str, Any]] = mapped_column(
         "metadata", JSONType, nullable=False, default=dict
+    )
+
+
+class WorkflowSchedule(TimestampMixin, Base):
+    """Durable recurring cron schedule that triggers immutable workflow runs."""
+
+    __tablename__ = "workflow_schedules"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "name", name="uq_workflow_schedules_tenant_name"),
+        Index("ix_workflow_schedules_due", "enabled", "next_run_at"),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    name: Mapped[str] = mapped_column(String(120), nullable=False)
+    workflow_definition_id: Mapped[UUID] = mapped_column(
+        Uuid,
+        ForeignKey("workflow_definitions.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    tenant_id: Mapped[UUID] = mapped_column(Uuid, nullable=False)
+    cron_expression: Mapped[str] = mapped_column(String(120), nullable=False)
+    input_data: Mapped[dict[str, Any]] = mapped_column(
+        "input", JSONType, nullable=False, default=dict
+    )
+    enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    next_run_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    last_run_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_workflow_run_id: Mapped[UUID | None] = mapped_column(
+        Uuid,
+        ForeignKey("workflow_runs.id", ondelete="SET NULL"),
     )

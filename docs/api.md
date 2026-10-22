@@ -230,6 +230,24 @@ When `RESILIO_AUTH_ENABLED=true`:
 - Public tenant keys cannot call `/internal/*` routes, and internal worker
   tokens cannot call `/v1/*` routes.
 
+## Cron schedules, dynamic fan-out, and saga compensation
+
+```text
+POST   /v1/workflow-schedules
+GET    /v1/workflow-schedules?tenant_id={tenant_id}
+DELETE /v1/workflow-schedules/{schedule_id}
+```
+
+Workflow schedules persist a 5-field UTC `cron_expression` (e.g. `*/5 * * * *`)
+and automatically materialize new workflow runs when due.
+
+Task definitions also accept an optional `compensation_handler`. If a downstream
+task fails terminally, succeeded tasks with `compensation_handler` spawn
+`<task_key>__compensate` tasks (`SAGA_COMPENSATION_READY` ->
+`SAGA_COMPENSATION_COMPLETED`). Tasks that return `{"dynamic_tasks": [...]}` (or
+use the built-in `fanout` handler) spawn runtime sub-tasks within the completion
+transaction. The built-in `container` handler runs isolated OCI containers.
+
 ## Operations endpoints
 
 ```text

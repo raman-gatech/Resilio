@@ -1,0 +1,30 @@
+image:
+  repository: ghcr.io/resilio/backend
+  tag: "0.2.0"
+  pullPolicy: IfNotPresent
+
+frontendImage:
+  repository: ghcr.io/resilio/frontend
+  tag: "0.2.0"
+  pullPolicy: IfNotPresent
+
+config:
+  databaseUrl: "postgresql+asyncpg://resilio:resilio@postgres:5432/resilio"
+  redisUrl: "redis://redis:6379/0"
+  logLevel: "INFO"
+  publicApiKeys: ""
+  internalWorkerToken: ""
+
+replicas:
+  api: 2
+  scheduler: 1
+  dispatcher: 1
+  retryScheduler: 1
+  reaper: 1
+  worker: 3
+  frontend: 2
+
+service:
+  apiPort: 8000
+  frontendPort: 8080
+

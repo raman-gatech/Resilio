@@ -45,3 +45,15 @@ class SubmissionOverloadedError(RuntimeError):
 
 class WorkflowCancellationConflictError(ValueError):
     """Cancellation targets a terminal non-cancelled workflow."""
+
+
+class WorkflowScheduleNotFoundError(LookupError):
+    """Requested workflow schedule does not exist."""
+
+    def __init__(self, schedule_id: UUID) -> None:
+        super().__init__(f"Workflow schedule '{schedule_id}' was not found")
+        self.schedule_id = schedule_id
+
+
+class WorkflowScheduleConflictError(ValueError):
+    """A schedule name already exists for the given tenant."""

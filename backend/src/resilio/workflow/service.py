@@ -20,6 +20,7 @@ from resilio.db.models import (
     TenantQuota,
     WorkflowDefinition,
     WorkflowRun,
+    WorkflowSchedule,
     WorkflowStatus,
 )
 from resilio.workflow.contracts import (
@@ -38,7 +39,10 @@ from resilio.workflow.contracts import (
     WorkflowRunCreate,
     WorkflowRunResponse,
     WorkflowRunSummaryResponse,
+    WorkflowScheduleCreate,
+    WorkflowScheduleResponse,
 )
+from resilio.workflow.cron import parse_cron
 from resilio.workflow.dag import DagAnalysis, DagTask, validate_dag
 from resilio.workflow.errors import (
     DeadLetterRetryConflictError,
@@ -48,6 +52,8 @@ from resilio.workflow.errors import (
     WorkflowCancellationConflictError,
     WorkflowDefinitionNotFoundError,
     WorkflowRunNotFoundError,
+    WorkflowScheduleConflictError,
+    WorkflowScheduleNotFoundError,
 )
 from resilio.workflow.events import append_execution_event
 from resilio.workflow.state_machine import transition_task, transition_workflow
@@ -105,6 +111,7 @@ class WorkflowService:
                         workflow_definition_id=definition.id,
                         task_key=task.task_key,
                         handler=task.handler,
+                        compensation_handler=task.compensation_handler,
                         timeout_seconds=task.timeout_seconds,
                         max_attempts=task.max_attempts,
                         retry_base_seconds=task.retry_base_seconds,
@@ -166,6 +173,7 @@ class WorkflowService:
                 TaskDefinitionCreate(
                     task_key=task.task_key,
                     handler=task.handler,
+                    compensation_handler=task.compensation_handler,
                     depends_on=sorted(dependencies[task.task_key]),
                     timeout_seconds=task.timeout_seconds,
                     max_attempts=task.max_attempts,
@@ -829,6 +837,7 @@ class WorkflowService:
                 TaskDefinitionResponse(
                     id=task.task_key,
                     handler=task.handler,
+                    compensation_handler=task.compensation_handler,
                     depends_on=sorted(task.depends_on),
                     timeout_seconds=task.timeout_seconds,
                     max_attempts=task.max_attempts,
@@ -871,4 +880,96 @@ class WorkflowService:
             max_queued_tasks=quota.max_queued_tasks,
             created_at=quota.created_at,
             updated_at=quota.updated_at,
+        )
+
+    async def create_schedule(
+        self,
+        request: WorkflowScheduleCreate,
+        *,
+        now: datetime | None = None,
+    ) -> WorkflowScheduleResponse:
+        """Validate a 5-field cron expression and persist a recurring schedule."""
+
+        spec = parse_cron(request.cron_expression)
+        current_time = now or datetime.now(UTC)
+        next_run = spec.next_run_after(current_time)
+
+        async with self._session.begin():
+            definition = await self._session.get(
+                WorkflowDefinition,
+                request.workflow_definition_id,
+            )
+            if definition is None:
+                raise WorkflowDefinitionNotFoundError(request.workflow_definition_id)
+            existing = await self._session.scalar(
+                select(WorkflowSchedule).where(
+                    WorkflowSchedule.tenant_id == request.tenant_id,
+                    WorkflowSchedule.name == request.name,
+                )
+            )
+            if existing is not None:
+                raise WorkflowScheduleConflictError(
+                    f"Schedule '{request.name}' already exists for tenant '{request.tenant_id}'"
+                )
+            await self._ensure_tenant_quota(request.tenant_id)
+            schedule = WorkflowSchedule(
+                name=request.name,
+                workflow_definition_id=request.workflow_definition_id,
+                tenant_id=request.tenant_id,
+                cron_expression=spec.expression,
+                input_data=request.input,
+                enabled=request.enabled,
+                next_run_at=next_run,
+            )
+            self._session.add(schedule)
+            await self._session.flush()
+            await self._session.refresh(schedule)
+        return self._schedule_response(schedule)
+
+    async def list_schedules(
+        self,
+        *,
+        limit: int = 100,
+        tenant_id: UUID | None = None,
+    ) -> list[WorkflowScheduleResponse]:
+        """Return persisted cron schedules ordered by next trigger time."""
+
+        statement = (
+            select(WorkflowSchedule)
+            .order_by(WorkflowSchedule.next_run_at.asc(), WorkflowSchedule.id.asc())
+            .limit(limit)
+        )
+        if tenant_id is not None:
+            statement = statement.where(WorkflowSchedule.tenant_id == tenant_id)
+        rows = (await self._session.scalars(statement)).all()
+        return [self._schedule_response(row) for row in rows]
+
+    async def delete_schedule(self, schedule_id: UUID) -> None:
+        """Delete a recurring workflow schedule."""
+
+        async with self._session.begin():
+            schedule = await self._session.get(
+                WorkflowSchedule,
+                schedule_id,
+                with_for_update=True,
+            )
+            if schedule is None:
+                raise WorkflowScheduleNotFoundError(schedule_id)
+            await self._session.delete(schedule)
+
+    @staticmethod
+    def _schedule_response(schedule: WorkflowSchedule) -> WorkflowScheduleResponse:
+        return WorkflowScheduleResponse(
+            id=schedule.id,
+            name=schedule.name,
+            workflow_definition_id=schedule.workflow_definition_id,
+            tenant_id=schedule.tenant_id,
+            cron_expression=schedule.cron_expression,
+            input=schedule.input_data,
+            enabled=schedule.enabled,
+            next_run_at=schedule.next_run_at,
+            last_run_at=schedule.last_run_at,
+            last_workflow_run_id=schedule.last_workflow_run_id,
+            created_at=schedule.created_at,
+            updated_at=schedule.updated_at,
         )
