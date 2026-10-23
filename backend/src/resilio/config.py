@@ -23,6 +23,10 @@ class Settings(BaseSettings):
     otel_exporter_otlp_endpoint: str | None = None
     trace_sample_ratio: float = Field(default=1.0, ge=0, le=1)
     database_url: str = "postgresql+asyncpg://resilio:resilio@localhost:5432/resilio"
+    database_pool_size: int = Field(default=20, ge=1, le=500)
+    database_max_overflow: int = Field(default=20, ge=0, le=500)
+    database_pool_recycle_seconds: int = Field(default=1_800, ge=30, le=86_400)
+    database_pool_timeout_seconds: float = Field(default=30.0, ge=1.0, le=300.0)
     redis_url: str = "redis://localhost:6379/0"
     scheduler_batch_size: int = Field(default=100, ge=1, le=10_000)
     scheduler_poll_interval_seconds: float = Field(default=0.25, ge=0.01, le=60)

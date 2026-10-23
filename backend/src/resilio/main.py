@@ -8,6 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from prometheus_client import make_asgi_app
 
 from resilio import __version__
+from resilio.api.events import EventStreamHub
 from resilio.api.events import router as events_router
 from resilio.api.health import router as health_router
 from resilio.api.operations import router as operations_router
@@ -31,7 +32,13 @@ def create_app(
 
     app_settings = settings or get_settings()
     owns_database = database is None
-    app_database = database or Database(app_settings.database_url)
+    app_database = database or Database(
+        app_settings.database_url,
+        pool_size=app_settings.database_pool_size,
+        max_overflow=app_settings.database_max_overflow,
+        pool_recycle=app_settings.database_pool_recycle_seconds,
+        pool_timeout=app_settings.database_pool_timeout_seconds,
+    )
     app_readiness = readiness or DependencyReadiness(app_settings, app_database)
     configure_process(app_settings, service=app_settings.service_name, metrics=False)
 
@@ -55,6 +62,10 @@ def create_app(
     application.state.settings = app_settings
     application.state.readiness = app_readiness
     application.state.database = app_database
+    application.state.event_hub = EventStreamHub(
+        app_database,
+        poll_interval_seconds=app_settings.event_stream_poll_interval_seconds,
+    )
     application.add_middleware(
         CORSMiddleware,
         allow_origins=app_settings.cors_origins,

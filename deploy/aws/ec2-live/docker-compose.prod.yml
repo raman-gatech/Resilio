@@ -1,0 +1,172 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: resilio
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-resilio_prod_secret}
+      POSTGRES_DB: resilio
+    command: ["postgres", "-c", "max_connections=300", "-c", "shared_buffers=256MB"]
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U resilio -d resilio"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  migrate:
+    build:
+      context: ../../../backend
+    environment:
+      RESILIO_DATABASE_URL: postgresql+asyncpg://resilio:${POSTGRES_PASSWORD:-resilio_prod_secret}@postgres:5432/resilio
+    depends_on:
+      postgres:
+        condition: service_healthy
+    command: ["alembic", "upgrade", "head"]
+
+  api:
+    build:
+      context: ../../../backend
+    restart: unless-stopped
+    environment:
+      RESILIO_SERVICE_NAME: resilio-api
+      RESILIO_ENVIRONMENT: production
+      RESILIO_DATABASE_URL: postgresql+asyncpg://resilio:${POSTGRES_PASSWORD:-resilio_prod_secret}@postgres:5432/resilio
+      RESILIO_DATABASE_POOL_SIZE: "25"
+      RESILIO_DATABASE_MAX_OVERFLOW: "25"
+      RESILIO_REDIS_URL: redis://redis:6379/0
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    command:
+      [
+        "uvicorn",
+        "resilio.main:app",
+        "--host",
+        "0.0.0.0",
+        "--port",
+        "8000",
+        "--workers",
+        "2",
+      ]
+
+  scheduler:
+    build:
+      context: ../../../backend
+    restart: unless-stopped
+    environment:
+      RESILIO_SERVICE_NAME: resilio-scheduler
+      RESILIO_ENVIRONMENT: production
+      RESILIO_DATABASE_URL: postgresql+asyncpg://resilio:${POSTGRES_PASSWORD:-resilio_prod_secret}@postgres:5432/resilio
+      RESILIO_REDIS_URL: redis://redis:6379/0
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    command: ["python", "-m", "resilio.scheduler"]
+
+  dispatcher:
+    build:
+      context: ../../../backend
+    restart: unless-stopped
+    environment:
+      RESILIO_SERVICE_NAME: resilio-dispatcher
+      RESILIO_ENVIRONMENT: production
+      RESILIO_DATABASE_URL: postgresql+asyncpg://resilio:${POSTGRES_PASSWORD:-resilio_prod_secret}@postgres:5432/resilio
+      RESILIO_REDIS_URL: redis://redis:6379/0
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    command: ["python", "-m", "resilio.dispatcher"]
+
+  retry-scheduler:
+    build:
+      context: ../../../backend
+    restart: unless-stopped
+    environment:
+      RESILIO_SERVICE_NAME: resilio-retry-scheduler
+      RESILIO_ENVIRONMENT: production
+      RESILIO_DATABASE_URL: postgresql+asyncpg://resilio:${POSTGRES_PASSWORD:-resilio_prod_secret}@postgres:5432/resilio
+      RESILIO_REDIS_URL: redis://redis:6379/0
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    command: ["python", "-m", "resilio.retry_scheduler"]
+
+  reaper:
+    build:
+      context: ../../../backend
+    restart: unless-stopped
+    environment:
+      RESILIO_SERVICE_NAME: resilio-reaper
+      RESILIO_ENVIRONMENT: production
+      RESILIO_DATABASE_URL: postgresql+asyncpg://resilio:${POSTGRES_PASSWORD:-resilio_prod_secret}@postgres:5432/resilio
+      RESILIO_REDIS_URL: redis://redis:6379/0
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    command: ["python", "-m", "resilio.reaper"]
+
+  worker:
+    build:
+      context: ../../../backend
+    restart: unless-stopped
+    deploy:
+      replicas: 3
+    environment:
+      RESILIO_SERVICE_NAME: resilio-worker
+      RESILIO_ENVIRONMENT: production
+      RESILIO_DATABASE_URL: postgresql+asyncpg://resilio:${POSTGRES_PASSWORD:-resilio_prod_secret}@postgres:5432/resilio
+      RESILIO_REDIS_URL: redis://redis:6379/0
+      RESILIO_WORKER_CAPACITY: "8"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    command: ["python", "-m", "resilio.worker"]
+
+  frontend:
+    build:
+      context: ../../../frontend
+    restart: unless-stopped
+    depends_on:
+      - api
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      RESILIO_DOMAIN: ${RESILIO_DOMAIN:-:80}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - api
+      - frontend
+
+volumes:
+  postgres_data:
+  redis_data:
+  caddy_data:
+  caddy_config:

@@ -1,8 +1,9 @@
 """Public contracts for measured operations-console summaries."""
 
 from datetime import datetime
+from uuid import UUID
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class OperationsActivityPoint(BaseModel):
@@ -29,3 +30,17 @@ class OperationsSummaryResponse(BaseModel):
     total_tasks: int
     generated_at: datetime
     activity: list[OperationsActivityPoint]
+
+
+class DemoBurstRequest(BaseModel):
+    """Parameters for triggering an interactive multi-tenant demo workload burst."""
+
+    runs_per_template: int = Field(default=2, ge=1, le=20)
+
+
+class DemoBurstResponse(BaseModel):
+    """Summary of workflow runs materialized by a demo burst."""
+
+    workflow_runs_created: int
+    total_tasks_created: int
+    workflow_run_ids: list[UUID]

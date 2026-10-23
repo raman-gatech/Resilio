@@ -1,8 +1,10 @@
 """Versioned WebSocket live event stream backed by PostgreSQL execution events."""
 
 import asyncio
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from datetime import datetime
-from typing import Annotated
+from typing import Annotated, Any
 from uuid import UUID
 
 from fastapi import APIRouter, Query, WebSocket, WebSocketDisconnect, status
@@ -15,6 +17,72 @@ from resilio.db.session import Database
 from resilio.workflow.contracts import ExecutionEventResponse, LiveEventEnvelope
 
 router = APIRouter(tags=["events"])
+
+
+class EventStreamHub:
+    """Coalesce live global WebSocket subscribers onto a single PostgreSQL poll loop."""
+
+    def __init__(self, database: Database, *, poll_interval_seconds: float = 0.25) -> None:
+        self._database = database
+        self._poll_interval = poll_interval_seconds
+        self._subscribers: set[asyncio.Queue[dict[str, Any]]] = set()
+        self._cursor: tuple[datetime, UUID, int] | None = None
+        self._poller_task: asyncio.Task[None] | None = None
+        self._lock = asyncio.Lock()
+
+    @property
+    def subscriber_count(self) -> int:
+        return len(self._subscribers)
+
+    @asynccontextmanager
+    async def subscribe(self) -> AsyncIterator[asyncio.Queue[dict[str, Any]]]:
+        queue: asyncio.Queue[dict[str, Any]] = asyncio.Queue(maxsize=256)
+        async with self._lock:
+            self._subscribers.add(queue)
+            if self._poller_task is None or self._poller_task.done():
+                self._poller_task = asyncio.create_task(self._poll_loop())
+        try:
+            yield queue
+        finally:
+            async with self._lock:
+                self._subscribers.discard(queue)
+                if not self._subscribers and self._poller_task is not None:
+                    self._poller_task.cancel()
+                    self._poller_task = None
+
+    def broadcast_nowait(self, payload: dict[str, Any]) -> int:
+        """Fan out a serialized event envelope to all connected subscribers."""
+
+        delivered = 0
+        for queue in list(self._subscribers):
+            if queue.full():
+                try:
+                    queue.get_nowait()
+                except asyncio.QueueEmpty:
+                    pass
+            try:
+                queue.put_nowait(payload)
+                delivered += 1
+            except asyncio.QueueFull:
+                pass
+        return delivered
+
+    async def _poll_loop(self) -> None:
+        try:
+            while self._subscribers:
+                events = await fetch_events_batch(
+                    self._database,
+                    cursor=self._cursor,
+                    limit=100,
+                )
+                for event in events:
+                    self._cursor = (event.timestamp, event.workflow_run_id, event.sequence)
+                    payload = LiveEventEnvelope(event=event).model_dump(mode="json")
+                    self.broadcast_nowait(payload)
+                if not events:
+                    await asyncio.sleep(self._poll_interval)
+        except asyncio.CancelledError:
+            return
 
 
 async def fetch_events_batch(
@@ -102,6 +170,28 @@ async def stream_events(
     poll_interval = settings.event_stream_poll_interval_seconds
 
     try:
+        if workflow_run_id is None and after_sequence is None and limit is None:
+            hub: EventStreamHub | None = getattr(websocket.app.state, "event_hub", None)
+            if hub is not None:
+                async with hub.subscribe() as queue:
+                    while True:
+                        try:
+                            payload = await asyncio.wait_for(
+                                queue.get(),
+                                timeout=poll_interval,
+                            )
+                            await websocket.send_json(payload)
+                        except TimeoutError:
+                            try:
+                                message = await asyncio.wait_for(
+                                    websocket.receive(),
+                                    timeout=0.01,
+                                )
+                                if message.get("type") == "websocket.disconnect":
+                                    return
+                            except TimeoutError:
+                                pass
+
         while True:
             batch_limit = 100 if limit is None else min(100, max(1, limit - sent))
             events = await fetch_events_batch(

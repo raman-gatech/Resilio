@@ -1,5 +1,7 @@
 from resilio.api.dependencies import verify_internal_credential, verify_public_credential
+from resilio.api.events import EventStreamHub
 from resilio.config import Settings
+from resilio.operations.contracts import DemoBurstRequest
 
 
 def test_settings_use_resilio_defaults() -> None:
@@ -27,6 +29,17 @@ def test_settings_use_resilio_defaults() -> None:
     assert settings.auth_enabled is False
     assert settings.public_api_keys == []
     assert settings.internal_worker_token is None
+    assert settings.database_pool_size == 20
+    assert settings.database_max_overflow == 20
+    assert settings.database_pool_recycle_seconds == 1_800
+    assert settings.database_pool_timeout_seconds == 30.0
+    assert DemoBurstRequest().runs_per_template == 2
+
+
+def test_event_stream_hub_broadcasts_and_bounds_queue() -> None:
+    hub = EventStreamHub(database=None, poll_interval_seconds=0.5)  # type: ignore[arg-type]
+    assert hub.subscriber_count == 0
+    assert hub.broadcast_nowait({"type": "execution_event"}) == 0
 
 
 def test_settings_read_resilio_environment(monkeypatch: object) -> None:

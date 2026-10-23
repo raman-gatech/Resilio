@@ -128,6 +128,14 @@ export function subscribeEvents(options: {
 export const api = {
   health: () => request<{ status: string }>("/health"),
   summary: () => request<OperationsSummary>("/v1/operations/summary"),
+  triggerDemoBurst: (runsPerTemplate = 2) =>
+    request<{ workflow_runs_created: number; total_tasks_created: number; workflow_run_ids: string[] }>(
+      "/v1/operations/demo-burst",
+      {
+        method: "POST",
+        body: JSON.stringify({ runs_per_template: runsPerTemplate }),
+      },
+    ),
   runs: () => request<WorkflowRunSummary[]>("/v1/workflow-runs?limit=100"),
   run: (id: string) => request<WorkflowRun>(`/v1/workflow-runs/${id}`),
   tasks: (id: string) => request<TaskRun[]>(`/v1/workflow-runs/${id}/tasks`),

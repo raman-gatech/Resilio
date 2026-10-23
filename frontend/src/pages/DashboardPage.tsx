@@ -1,5 +1,5 @@
-import { Activity, ArrowRight, Boxes, Clock3, RotateCcw, Server, TriangleAlert } from "lucide-react";
-import { useCallback } from "react";
+import { Activity, ArrowRight, Boxes, Clock3, RotateCcw, Server, TriangleAlert, Zap } from "lucide-react";
+import { useCallback, useState } from "react";
 import { Link } from "react-router-dom";
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 
@@ -11,11 +11,23 @@ import { StatusBadge } from "../components/StatusBadge";
 import { useResource } from "../useResource";
 
 export function DashboardPage() {
+  const [bursting, setBursting] = useState(false);
   const load = useCallback(async () => {
     const [summary, runs, workers] = await Promise.all([api.summary(), api.runs(), api.workers()]);
     return { summary, runs: runs.slice(0, 6), workers };
   }, []);
   const { data, error, loading, refresh } = useResource(load, 5000);
+
+  const handleDemoBurst = useCallback(async () => {
+    if (bursting) return;
+    setBursting(true);
+    try {
+      await api.triggerDemoBurst(2);
+      await refresh();
+    } finally {
+      setBursting(false);
+    }
+  }, [bursting, refresh]);
 
   if (loading && !data) return <LoadingState />;
   if (error && !data) return <ErrorState message={error} retry={() => void refresh()} />;
@@ -30,7 +42,20 @@ export function DashboardPage() {
         eyebrow="Control plane"
         title="Operations overview"
         description="A live view of durable workflow state, execution pressure, and worker capacity."
-        actions={<Link className="button primary" to="/create">Create workflow <ArrowRight size={16} /></Link>}
+        actions={
+          <div style={{ display: "flex", gap: "0.75rem", flexWrap: "wrap" }}>
+            <button
+              type="button"
+              className="button"
+              disabled={bursting}
+              onClick={() => void handleDemoBurst()}
+            >
+              <Zap size={16} />
+              {bursting ? "Launching burst..." : "Launch demo burst"}
+            </button>
+            <Link className="button primary" to="/create">Create workflow <ArrowRight size={16} /></Link>
+          </div>
+        }
       />
       {error && <div className="inline-warning" role="status">Showing the last successful snapshot: {error}</div>}
       <section className="metric-grid" aria-label="System metrics">

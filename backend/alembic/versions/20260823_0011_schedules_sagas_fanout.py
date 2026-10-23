@@ -80,4 +80,3 @@ def downgrade() -> None:
     op.drop_table("workflow_schedules")
     op.drop_column("task_runs", "dynamic_handler")
     op.drop_column("task_definitions", "compensation_handler")
-

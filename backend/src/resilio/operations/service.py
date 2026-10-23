@@ -1,14 +1,34 @@
 """Database-backed operations-console projections."""
 
 from datetime import UTC, datetime, timedelta
+from uuid import NAMESPACE_DNS, UUID, uuid5
 
 from sqlalchemy import func, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql.elements import ColumnElement
 
 from resilio.db.base import Base
-from resilio.db.models import TaskRun, TaskStatus, Worker, WorkerStatus, WorkflowRun, WorkflowStatus
-from resilio.operations.contracts import OperationsActivityPoint, OperationsSummaryResponse
+from resilio.db.models import (
+    TaskRun,
+    TaskStatus,
+    Worker,
+    WorkerStatus,
+    WorkflowDefinition,
+    WorkflowRun,
+    WorkflowStatus,
+)
+from resilio.operations.contracts import (
+    DemoBurstRequest,
+    DemoBurstResponse,
+    OperationsActivityPoint,
+    OperationsSummaryResponse,
+)
+from resilio.workflow.contracts import (
+    TaskDefinitionCreate,
+    WorkflowDefinitionCreate,
+    WorkflowRunCreate,
+)
+from resilio.workflow.service import WorkflowService
 
 
 class OperationsService:
@@ -117,3 +137,133 @@ class OperationsService:
             )
             for epoch in bucket_epochs
         ]
+
+    async def trigger_demo_burst(self, payload: DemoBurstRequest) -> DemoBurstResponse:
+        """Materialize a multi-tenant burst of realistic DAG, fan-out, and saga workflows."""
+
+        templates = [
+            WorkflowDefinitionCreate(
+                name="order_fulfillment_dag",
+                description="Diamond order fulfillment DAG with parallel inventory and payment",
+                tasks=[
+                    TaskDefinitionCreate(
+                        task_key="validate_order",
+                        handler="echo",
+                        priority=5,
+                    ),
+                    TaskDefinitionCreate(
+                        task_key="reserve_inventory",
+                        handler="sleep",
+                        compensation_handler="echo",
+                        depends_on=["validate_order"],
+                        configuration={"seconds": 0.05},
+                        priority=5,
+                    ),
+                    TaskDefinitionCreate(
+                        task_key="authorize_payment",
+                        handler="sleep",
+                        compensation_handler="echo",
+                        depends_on=["validate_order"],
+                        configuration={"seconds": 0.05},
+                        priority=5,
+                    ),
+                    TaskDefinitionCreate(
+                        task_key="dispatch_shipment",
+                        handler="noop",
+                        depends_on=["reserve_inventory", "authorize_payment"],
+                        priority=5,
+                    ),
+                ],
+            ),
+            WorkflowDefinitionCreate(
+                name="ml_feature_fanout",
+                description="Runtime dynamic fan-out across parallel feature extraction shards",
+                tasks=[
+                    TaskDefinitionCreate(
+                        task_key="partition_dataset",
+                        handler="fanout",
+                        configuration={
+                            "tasks": [
+                                {"id": "shard_us", "handler": "echo", "input": {"region": "us"}},
+                                {"id": "shard_eu", "handler": "echo", "input": {"region": "eu"}},
+                                {
+                                    "id": "shard_apac",
+                                    "handler": "echo",
+                                    "input": {"region": "apac"},
+                                },
+                            ]
+                        },
+                        priority=3,
+                    )
+                ],
+            ),
+            WorkflowDefinitionCreate(
+                name="settlement_reconciliation",
+                description="Ledger verification and settlement pipeline with compensation hooks",
+                tasks=[
+                    TaskDefinitionCreate(
+                        task_key="snapshot_ledger",
+                        handler="echo",
+                        compensation_handler="noop",
+                        priority=4,
+                    ),
+                    TaskDefinitionCreate(
+                        task_key="reconcile_balances",
+                        handler="sleep",
+                        depends_on=["snapshot_ledger"],
+                        configuration={"seconds": 0.05},
+                        priority=4,
+                    ),
+                    TaskDefinitionCreate(
+                        task_key="emit_audit_digest",
+                        handler="noop",
+                        depends_on=["reconcile_balances"],
+                        priority=4,
+                    ),
+                ],
+            ),
+        ]
+
+        workflow_service = WorkflowService(self._session)
+        definition_ids: list[tuple[UUID, int]] = []
+        for template in templates:
+            existing = await self._session.scalar(
+                select(WorkflowDefinition)
+                .where(WorkflowDefinition.name == template.name)
+                .order_by(WorkflowDefinition.version.desc())
+                .limit(1)
+            )
+            if existing is not None:
+                definition_ids.append((existing.id, len(template.tasks)))
+            else:
+                created = await workflow_service.create_definition(template)
+                definition_ids.append((created.id, len(created.tasks)))
+
+        tenants = [
+            uuid5(NAMESPACE_DNS, "tenant-alpha.resilio.internal"),
+            uuid5(NAMESPACE_DNS, "tenant-beta.resilio.internal"),
+            uuid5(NAMESPACE_DNS, "tenant-gamma.resilio.internal"),
+        ]
+        run_ids: list[UUID] = []
+        total_tasks = 0
+        for index in range(payload.runs_per_template):
+            for template_idx, (definition_id, task_count) in enumerate(definition_ids):
+                tenant_id = tenants[(index + template_idx) % len(tenants)]
+                run = await workflow_service.start_run(
+                    WorkflowRunCreate(
+                        workflow_definition_id=definition_id,
+                        tenant_id=tenant_id,
+                        input={
+                            "demo_batch": index + 1,
+                            "triggered_at": datetime.now(UTC).isoformat(),
+                        },
+                    )
+                )
+                run_ids.append(run.workflow_run_id)
+                total_tasks += task_count
+
+        return DemoBurstResponse(
+            workflow_runs_created=len(run_ids),
+            total_tasks_created=total_tasks,
+            workflow_run_ids=run_ids,
+        )

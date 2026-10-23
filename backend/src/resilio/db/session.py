@@ -15,8 +15,23 @@ from sqlalchemy.ext.asyncio import (
 class Database:
     """Own the database engine and provide short-lived async sessions."""
 
-    def __init__(self, url: str) -> None:
-        self.engine: AsyncEngine = create_async_engine(url, pool_pre_ping=True)
+    def __init__(
+        self,
+        url: str,
+        *,
+        pool_size: int = 20,
+        max_overflow: int = 20,
+        pool_recycle: int = 1_800,
+        pool_timeout: float = 30.0,
+    ) -> None:
+        self.engine: AsyncEngine = create_async_engine(
+            url,
+            pool_pre_ping=True,
+            pool_size=pool_size,
+            max_overflow=max_overflow,
+            pool_recycle=pool_recycle,
+            pool_timeout=pool_timeout,
+        )
         self.session_factory = async_sessionmaker(
             self.engine,
             class_=AsyncSession,
