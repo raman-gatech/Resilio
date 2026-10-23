@@ -72,3 +72,4 @@ Includes `Deployment`, `Service`, `ConfigMap`, `HorizontalPodAutoscaler` ([`hpa.
 ```bash
 helm upgrade --install resilio ./deploy/helm/resilio --namespace resilio --create-namespace
 ```
+

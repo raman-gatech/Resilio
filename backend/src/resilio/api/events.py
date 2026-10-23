@@ -3,7 +3,7 @@
 import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Annotated, Any
 from uuid import UUID
 
@@ -68,6 +68,8 @@ class EventStreamHub:
         return delivered
 
     async def _poll_loop(self) -> None:
+        if self._cursor is None:
+            self._cursor = (datetime.now(UTC), UUID(int=0), 0)
         try:
             while self._subscribers:
                 events = await fetch_events_batch(

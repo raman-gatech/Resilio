@@ -27,3 +27,4 @@ echo "Resilio Live AWS Deployment Complete!"
 echo "Console URL:  $(terraform output -raw live_public_url)"
 echo "API Docs URL: $(terraform output -raw live_api_docs_url)"
 echo "=========================================================="
+

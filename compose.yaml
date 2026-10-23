@@ -73,7 +73,7 @@ services:
       RESILIO_OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318/v1/traces
       RESILIO_CORS_ORIGINS: '["http://localhost:3000","http://localhost:5173"]'
     ports:
-      - "8000:8000"
+      - "${RESILIO_API_PORT:-8000}:8000"
     depends_on:
       migrate:
         condition: service_completed_successfully

@@ -227,14 +227,16 @@ class OperationsService:
         workflow_service = WorkflowService(self._session)
         definition_ids: list[tuple[UUID, int]] = []
         for template in templates:
-            existing = await self._session.scalar(
-                select(WorkflowDefinition)
-                .where(WorkflowDefinition.name == template.name)
-                .order_by(WorkflowDefinition.version.desc())
-                .limit(1)
-            )
-            if existing is not None:
-                definition_ids.append((existing.id, len(template.tasks)))
+            async with self._session.begin():
+                existing = await self._session.scalar(
+                    select(WorkflowDefinition)
+                    .where(WorkflowDefinition.name == template.name)
+                    .order_by(WorkflowDefinition.version.desc())
+                    .limit(1)
+                )
+                existing_id = existing.id if existing is not None else None
+            if existing_id is not None:
+                definition_ids.append((existing_id, len(template.tasks)))
             else:
                 created = await workflow_service.create_definition(template)
                 definition_ids.append((created.id, len(created.tasks)))

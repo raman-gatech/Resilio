@@ -311,3 +311,4 @@ resource "aws_appautoscaling_policy" "api_cpu" {
     target_value = 70.0
   }
 }
+

@@ -57,3 +57,4 @@ variable "worker_max_capacity" {
   type        = number
   default     = 24
 }
+
