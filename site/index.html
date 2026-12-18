@@ -1,0 +1,281 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Resilio — Distributed Workflow Orchestration Platform</title>
+  <meta name="description" content="Fault-tolerant distributed DAG workflow engine using PostgreSQL transactional outbox, Redis Streams, lease fencing, WebSockets, and verified SIGKILL crash recovery." />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <a class="brand" href="#top">Resilio</a>
+      <nav aria-label="Primary">
+        <a href="#simulator">Crash Simulator</a>
+        <a href="#benchmarks">Benchmarks</a>
+        <a href="#reliability">Fault Matrix</a>
+        <a href="#architecture">Architecture</a>
+        <a href="https://github.com/raman-gatech/Resilio" target="_blank" rel="noopener">GitHub Repo</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="top">
+    <section class="hero">
+      <div class="container">
+        <p class="eyebrow">Distributed Systems · PostgreSQL Outbox · Redis Streams · Lease Fencing</p>
+        <h1>Resilio — Fault-Tolerant Workflow Orchestrator</h1>
+        <p class="lead">
+          A durable DAG workflow execution engine where PostgreSQL owns all authoritative state,
+          Redis Streams delivers work via a transactional outbox, monotonic fencing tokens block stale
+          worker commits, and live events fan out to a React Flow operations console over WebSockets.
+        </p>
+        <div class="cta-row">
+          <a class="btn btn-primary" href="#simulator">Run SIGKILL Recovery Sim</a>
+          <a class="btn btn-secondary" href="#benchmarks">Inspect 6,000-Task Benchmarks</a>
+          <a class="btn btn-secondary" href="https://github.com/raman-gatech/Resilio" target="_blank" rel="noopener">View Source on GitHub</a>
+        </div>
+
+        <div class="metrics-grid">
+          <div class="metric-card">
+            <span class="metric-val">+50.95%</span>
+            <span class="metric-label">Throughput gain via batch-locking scheduler (81.1 &rarr; 122.4 tasks/s)</span>
+          </div>
+          <div class="metric-card">
+            <span class="metric-val">&minus;90.02%</span>
+            <span class="metric-label">Scheduling p95 latency reduction (4,605 ms &rarr; 459.7 ms)</span>
+          </div>
+          <div class="metric-card">
+            <span class="metric-val">11.97 s</span>
+            <span class="metric-label">Measured worker <code>SIGKILL</code> to durable success (<code>1.65 s</code> reclaim)</span>
+          </div>
+          <div class="metric-card">
+            <span class="metric-val">7 / 7 Chaos</span>
+            <span class="metric-label">Live Toxiproxy &amp; kill tests + 143 unit, integration &amp; E2E tests</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="simulator" class="section">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <h2>Interactive DAG &amp; Lease-Fencing Recovery Simulator</h2>
+            <p class="muted">
+              Step through a 4-task DAG workflow and trigger a <code>SIGKILL</code> on Worker 1 mid-execution
+              to inspect exact PostgreSQL outbox, lease expiry, and fencing-token transitions.
+            </p>
+          </div>
+          <div class="controls">
+            <button type="button" class="btn btn-sm btn-primary" id="sim-step">Next Step</button>
+            <button type="button" class="btn btn-sm btn-danger" id="sim-kill">Inject Worker SIGKILL</button>
+            <button type="button" class="btn btn-sm btn-secondary" id="sim-auto">Auto-Run</button>
+            <button type="button" class="btn btn-sm btn-secondary" id="sim-reset">Reset</button>
+          </div>
+        </div>
+
+        <div class="sim-layout">
+          <div class="panel">
+            <div class="panel-header">
+              <div>
+                <span class="status-pill" id="wf-status">RUNNING</span>
+                <span class="mono-tag" id="wf-counter">remaining_tasks = 4</span>
+              </div>
+              <span class="mono-tag" id="wf-step-label">Step 0</span>
+            </div>
+
+            <div class="dag-grid" id="dag-nodes"></div>
+
+            <div class="worker-strip" id="worker-strip"></div>
+          </div>
+
+          <aside class="panel">
+            <div class="panel-header">
+              <h3>Authoritative PostgreSQL Event Log</h3>
+              <span class="mono-tag">WS /v1/events</span>
+            </div>
+            <ul class="event-log" id="sim-log" aria-live="polite"></ul>
+          </aside>
+        </div>
+      </div>
+    </section>
+
+    <section id="benchmarks" class="section section-alt">
+      <div class="container">
+        <h2>Measured Performance &amp; Saturation Analysis</h2>
+        <p class="muted">
+          6,000 measured tasks across 1, 2, 4, 8, and 16 workers (3 repeats &times; 400 tasks + warmup),
+          instrumented with durable event timestamps and live Docker CPU/memory telemetry. Click any chart to zoom.
+        </p>
+
+        <div class="charts-grid">
+          <figure class="chart-card">
+            <button type="button" class="chart-btn" data-src="assets/throughput.svg" data-caption="Measured task throughput across 1 to 16 workers">
+              <img src="assets/throughput.svg" alt="Resilio worker throughput chart" loading="lazy" />
+            </button>
+            <figcaption><strong>Throughput vs. Workers:</strong> Peaks at 120.0 tasks/s; PostgreSQL workflow-row serialization caps scaling beyond 4 workers.</figcaption>
+          </figure>
+          <figure class="chart-card">
+            <button type="button" class="chart-btn" data-src="assets/latency.svg" data-caption="Scheduling, queue, and end-to-end p95 latency across 1 to 16 workers">
+              <img src="assets/latency.svg" alt="Resilio p95 latency chart" loading="lazy" />
+            </button>
+            <figcaption><strong>p95 Latency Breakdown:</strong> Batch-locking cut scheduling p95 by 90.02% (4,605 ms &rarr; 459.7 ms).</figcaption>
+          </figure>
+          <figure class="chart-card">
+            <button type="button" class="chart-btn" data-src="assets/queue-depth.svg" data-caption="Reconstructed durable queue depth over time">
+              <img src="assets/queue-depth.svg" alt="Resilio queue depth chart" loading="lazy" />
+            </button>
+            <figcaption><strong>Durable Queue Depth:</strong> Reconstructed directly from <code>TASK_QUEUED</code> / <code>TASK_CLAIMED</code> events with zero negative drift.</figcaption>
+          </figure>
+          <figure class="chart-card">
+            <button type="button" class="chart-btn" data-src="assets/recovery.svg" data-caption="Worker SIGKILL crash recovery timeline with ABANDONED to SUCCEEDED fencing">
+              <img src="assets/recovery.svg" alt="Resilio crash recovery chart" loading="lazy" />
+            </button>
+            <figcaption><strong>Worker SIGKILL Recovery:</strong> 11.97 s kill-to-success, 1.65 s lease-expiry-to-reclaim, zero duplicate commits.</figcaption>
+          </figure>
+        </div>
+
+        <h3 class="table-title">Worker Scaling &amp; Resource Matrix (<code>final-20260823.json</code>)</h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Workers</th>
+                <th>Mean tasks/s</th>
+                <th>Scheduling p95</th>
+                <th>Queue p95</th>
+                <th>End-to-end p95</th>
+                <th>Postgres CPU</th>
+                <th>Redis CPU</th>
+                <th>Worker Mem (peak)</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td>1</td><td>120.01</td><td>421.0 ms</td><td>2,849.6 ms</td><td>3,193.6 ms</td><td>17.59%</td><td>0.96%</td><td>64.7 MB</td></tr>
+              <tr><td>2</td><td>116.19</td><td>577.6 ms</td><td>2,834.5 ms</td><td>3,319.6 ms</td><td>19.51%</td><td>1.18%</td><td>65.2 MB</td></tr>
+              <tr><td>4</td><td>114.99</td><td>424.4 ms</td><td>2,964.5 ms</td><td>3,326.8 ms</td><td>20.61%</td><td>1.18%</td><td>65.2 MB</td></tr>
+              <tr><td>8</td><td>97.67</td><td>483.7 ms</td><td>3,228.6 ms</td><td>3,729.2 ms</td><td>39.26%</td><td>1.56%</td><td>65.5 MB</td></tr>
+              <tr><td>16</td><td>90.61</td><td>516.2 ms</td><td>3,663.1 ms</td><td>4,320.7 ms</td><td>41.34%</td><td>1.48%</td><td>65.3 MB</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="table-note">
+          <strong>Root-cause finding &amp; mitigation:</strong> Redis CPU stayed under 1.6% while PostgreSQL CPU climbed to 41.3% due to wide-workflow completion locks. Adding an atomic <code>remaining_tasks</code> decrement eliminated full <code>COUNT(*)</code> scans, and lease heartbeats now validate ownership without locking the parent <code>workflow_runs</code> row.
+        </p>
+      </div>
+    </section>
+
+    <section id="reliability" class="section">
+      <div class="container">
+        <h2>Live Failure-Injection Campaign (7 / 7 Scenarios Verified)</h2>
+        <p class="muted">
+          Automated in GitHub Actions via <code>make reliability</code> against real Docker processes,
+          PostgreSQL state assertions, and Toxiproxy network faults.
+        </p>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Scenario</th>
+                <th>Injected Fault</th>
+                <th>Verified Durable Invariant</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td><code>scheduler_termination</code></td><td><code>SIGKILL</code> during active 2-task DAG</td><td>Restart activates blocked child; exactly one claim &amp; success per task</td></tr>
+              <tr><td><code>dispatcher_termination</code></td><td><code>SIGKILL</code> before Redis publish</td><td>Task stays <code>QUEUED</code> with 0 attempts; restart drains outbox once</td></tr>
+              <tr><td><code>worker_termination</code></td><td>Worker 1 <code>SIGKILL</code> mid-handler</td><td>Attempt 1 &rarr; <code>ABANDONED</code>; Worker 2 claims attempt 2 with new fence token</td></tr>
+              <tr><td><code>duplicate_delivery</code></td><td>Injected duplicate Redis <code>XADD</code></td><td>Two stream deliveries yield one DB claim, one success, zero pending</td></tr>
+              <tr><td><code>network_latency</code></td><td>750 ms &plusmn; 100 ms Redis latency via Toxiproxy</td><td>3-stage workflow completes with contiguous event history &amp; single claim</td></tr>
+              <tr><td><code>redis_interruption</code></td><td>Redis container stopped mid-outbox</td><td><code>/ready</code> returns 503; Redis restart restores readiness &amp; completes task</td></tr>
+              <tr><td><code>database_contention</code></td><td>2 schedulers + 2 dispatchers on 32 roots</td><td><code>FOR UPDATE SKIP LOCKED</code> yields 1 queue transition &amp; 1 claim per task</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section id="architecture" class="section section-alt">
+      <div class="container">
+        <h2>Architecture &amp; Deployment Stacks</h2>
+        <div class="cards-grid">
+          <article class="info-card">
+            <h3>Transactional Outbox</h3>
+            <p>
+              Scheduler commits task readiness and outbox rows in a single PostgreSQL transaction using
+              deterministic lock ordering and <code>FOR UPDATE SKIP LOCKED</code>, eliminating DB/queue dual-write hazards.
+            </p>
+          </article>
+          <article class="info-card">
+            <h3>Leases &amp; Fencing Tokens</h3>
+            <p>
+              Workers acquire time-bounded leases with monotonic fencing tokens and background heartbeats.
+              Expired leases trigger automatic reassignment while rejecting late writes from dead workers.
+            </p>
+          </article>
+          <article class="info-card">
+            <h3>Real-Time Ops Console</h3>
+            <p>
+              React 19 + TypeScript + React Flow DAG inspector + Recharts metrics backed by a multiplexed
+              <code>EventStreamHub</code> WebSocket fan-out layer, Prometheus, Grafana, and Jaeger traces.
+            </p>
+          </article>
+          <article class="info-card">
+            <h3>Cron, Dynamic Fan-Out &amp; Sagas</h3>
+            <p>
+              Supports cron schedules, runtime fan-out expansion, saga compensation handlers, containerized
+              task execution, tenant quotas, priority aging, and admission backpressure.
+            </p>
+          </article>
+        </div>
+
+        <div class="tabs" role="tablist" aria-label="Deployment options">
+          <button type="button" class="tab active" role="tab" aria-selected="true" data-tab="compose">Docker Compose</button>
+          <button type="button" class="tab" role="tab" aria-selected="false" data-tab="helm">Kubernetes Helm</button>
+          <button type="button" class="tab" role="tab" aria-selected="false" data-tab="aws">AWS Terraform</button>
+        </div>
+        <div class="tab-panel" id="tab-compose">
+<pre><code>make bootstrap
+make check                  # ruff, mypy --strict, 75 pytest, vitest, tsc, vite build
+docker compose up --build -d
+make reliability            # 7 live SIGKILL / Toxiproxy fault scenarios
+make benchmark              # 1/2/4/8/16-worker throughput &amp; latency campaign</code></pre>
+        </div>
+        <div class="tab-panel hidden" id="tab-helm">
+<pre><code>helm lint deploy/helm/resilio
+helm upgrade --install resilio deploy/helm/resilio \
+  --namespace resilio --create-namespace \
+  --set worker.replicas=4</code></pre>
+        </div>
+        <div class="tab-panel hidden" id="tab-aws">
+<pre><code># Lightweight single-host EC2 + Caddy + multi-worker stack
+cd deploy/aws/ec2-live &amp;&amp; terraform init &amp;&amp; terraform apply
+
+# Or managed ECS Fargate + RDS + ElastiCache stack
+cd deploy/aws/terraform-ecs &amp;&amp; terraform init &amp;&amp; terraform plan</code></pre>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <dialog id="lightbox" closedby="any" aria-label="Chart zoom viewer">
+    <div class="lightbox-head">
+      <span id="lightbox-caption"></span>
+      <button type="button" class="btn btn-sm btn-secondary" id="lightbox-close">Close</button>
+    </div>
+    <img id="lightbox-img" alt="" />
+  </dialog>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <span>Resilio · MIT License · Ramanathan Swaminathan</span>
+      <a href="https://github.com/raman-gatech/Resilio" target="_blank" rel="noopener">github.com/raman-gatech/Resilio</a>
+    </div>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>

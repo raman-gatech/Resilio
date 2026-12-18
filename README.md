@@ -1,9 +1,32 @@
 # Resilio
 
+[![CI](https://github.com/raman-gatech/Resilio/actions/workflows/ci.yml/badge.svg)](https://github.com/raman-gatech/Resilio/actions/workflows/ci.yml)
+[![Live Showcase](https://img.shields.io/badge/Live_Showcase-GitHub_Pages-2563eb)](https://raman-gatech.github.io/Resilio/)
+[![Python 3.12](https://img.shields.io/badge/python-3.12-3776ab)](backend/pyproject.toml)
+
 Resilio is a fault-tolerant distributed workflow orchestration and execution
 platform. It accepts versioned DAG workflow definitions, persists all
-authoritative state in PostgreSQL, dispatches work through Redis Streams, and
-recovers tasks when workers or control-plane processes fail.
+authoritative state in PostgreSQL, dispatches work through Redis Streams,
+streams live state over WebSockets, and recovers tasks deterministically when
+workers or control-plane processes fail.
+
+- **Interactive Showcase & Benchmarks:** [raman-gatech.github.io/Resilio](https://raman-gatech.github.io/Resilio/)
+- **Deployment Stacks:** Docker Compose ([`compose.yaml`](compose.yaml)), Kubernetes Helm ([`deploy/helm/resilio`](deploy/helm/resilio)), AWS EC2/ECS Terraform ([`deploy/aws`](deploy/aws))
+
+## Measured Performance & Reliability
+
+All numbers below come directly from checked-in benchmarks (`make benchmark`, 6,000 measured tasks across 1–16 workers) and the live Toxiproxy/`SIGKILL` reliability campaign (`make reliability`):
+
+| Metric | Measured Result | Source |
+|---|---|---|
+| **Batch-locking scheduler gain (2 workers)** | **+50.95% throughput** (`81.1 → 122.4 tasks/s`) | [`docs/performance.md`](docs/performance.md) |
+| **Scheduling p95 reduction (2 workers)** | **−90.02%** (`4,605.3 ms → 459.7 ms`) | [`docs/performance.md`](docs/performance.md) |
+| **Worker `SIGKILL` recovery** | **`11.97 s`** kill-to-success, **`1.65 s`** expiry-to-reclaim (`ABANDONED → SUCCEEDED`) | [`benchmarks/results/final-20260823.md`](benchmarks/results/final-20260823.md) |
+| **Live failure-injection matrix** | **7 / 7 scenarios passed** (scheduler/dispatcher/worker `SIGKILL`, duplicate `XADD`, 750ms Redis latency, Redis outage, DB contention) | [`docs/reliability.md`](docs/reliability.md) |
+| **Automated verification suite** | **75 unit/property + 55 PG/Redis integration + 7 Vitest + 6 Playwright E2E** | [`docs/verification.md`](docs/verification.md) |
+
+![Resilio throughput across 1 to 16 workers](benchmarks/results/final-20260823-throughput.svg)
+![Resilio worker SIGKILL crash recovery timeline](benchmarks/results/final-20260823-recovery.svg)
 
 ## Documentation
 

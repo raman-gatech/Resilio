@@ -1,0 +1,3 @@
+site/* linguist-documentation=true
+docs/* linguist-documentation=true
+benchmarks/results/* linguist-generated=true

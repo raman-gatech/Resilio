@@ -39,7 +39,7 @@ Combined with `pool_pre_ping=True`, API and worker containers survive RDS failov
 Resilio provides **two production AWS deployment stacks** under [`deploy/aws/`](../deploy/aws/):
 
 ### Option A: 24/7 Live Shareable AWS Stack (`deploy/aws/ec2-live/`)
-Designed for keeping a **live public URL running 24/7 on your resume/portfolio** at minimal cost (`t3.small` / Free-Tier eligible EC2 + Elastic IP + Caddy reverse proxy + multi-replica worker fleet + automatic demo workload seeding).
+Designed for keeping a **lightweight live demo environment running 24/7** at minimal cost (`t3.small` / Free-Tier eligible EC2 + Elastic IP + Caddy reverse proxy + multi-replica worker fleet + automatic demo workload seeding).
 
 ```bash
 # Prerequisites: aws configure && brew install terraform
