@@ -1,0 +1,739 @@
+FFFF                                                                     [100%]
+=================================== FAILURES ===================================
+_________ test_stale_normal_queue_delivery_cannot_claim_on_failed_run __________
+
+database = <resilio.db.session.Database object at 0x10bd3a6c0>
+
+    async def test_stale_normal_queue_delivery_cannot_claim_on_failed_run(database: Database) -> None:
+        _, execution, tasks, _, _, _ = await mixed(database, compensation=False, child_stage="QUEUED")
+        await execution.fail_task(tasks["failer"].id, error_type="PermanentError", error_message="terminal")
+>       with pytest.raises(InvalidStateTransitionError):
+E       Failed: DID NOT RAISE <class 'resilio.workflow.state_machine.InvalidStateTransitionError'>
+
+tests/integration/test_saga_failure_isolation.py:264: Failed
+---------------------------- Captured stderr setup -----------------------------
+INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
+INFO  [alembic.runtime.migration] Will assume transactional DDL.
+_________ test_compensation_key_cannot_be_shadowed_by_an_ordinary_task _________
+
+database = <resilio.db.session.Database object at 0x10ad27290>
+
+    async def test_compensation_key_cannot_be_shadowed_by_an_ordinary_task(database: Database) -> None:
+        run_id = await start(
+            database,
+            [
+                TaskDefinitionCreate(task_key="reserve", handler="noop", compensation_handler="echo"),
+                TaskDefinitionCreate(task_key="failer", handler="noop", depends_on=["reserve"], max_attempts=1),
+                TaskDefinitionCreate(task_key="reserve__compensate", handler="noop", depends_on=["failer"]),
+            ],
+        )
+        execution = TaskExecutionService(database)
+        [reserve_id] = await Scheduler(database).schedule_ready_tasks()
+        await execution.claim_task(reserve_id)
+        await execution.complete_task(reserve_id)
+        [failer_id] = await Scheduler(database).schedule_ready_tasks()
+        await execution.claim_task(failer_id)
+        await execution.fail_task(failer_id, error_type="PermanentError", error_message="terminal")
+        _, tasks, events = await snapshot(database, run_id)
+>       [compensation_id] = [e.task_run_id for e in events if e.event_type == "SAGA_COMPENSATION_READY"]
+        ^^^^^^^^^^^^^^^^^
+E       ValueError: not enough values to unpack (expected 1, got 0)
+
+tests/integration/test_saga_failure_isolation.py:285: ValueError
+---------------------------- Captured stderr setup -----------------------------
+INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
+INFO  [alembic.runtime.migration] Will assume transactional DDL.
+_________ test_generated_task_keys_fit_the_persisted_key_limit[False] __________
+
+self = <sqlalchemy.dialects.postgresql.asyncpg.AsyncAdapt_asyncpg_cursor object at 0x10c40d620>
+operation = 'INSERT INTO task_runs (id, workflow_run_id, task_definition_id, task_key, dynamic_handler, status, priority, remainin... $15::UUID, $16::TIMESTAMP WITH TIME ZONE, $17::UUID, $18::JSONB) RETURNING task_runs.created_at, task_runs.updated_at'
+parameters = (UUID('de1bc8e0-a9bb-4bd1-b2df-858f9f83e313'), UUID('79863496-fea6-4593-a13c-e663c591a83a'), UUID('07deb972-a410-4c2c-...aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa__fanout__child', 'noop', 'READY', ...)
+
+    async def _prepare_and_execute(self, operation, parameters):
+        adapt_connection = self._adapt_connection
+
+        async with adapt_connection._execute_mutex:
+            if adapt_connection._transaction is None:
+                await adapt_connection._start_transaction()
+
+            if parameters is None:
+                parameters = ()
+
+            try:
+                prepared_stmt, attributes = await adapt_connection._prepare(
+                    operation, self._invalidate_schema_cache_asof
+                )
+
+                if attributes:
+                    self._description = [
+                        (
+                            attr.name,
+                            attr.type.oid,
+                            None,
+                            None,
+                            None,
+                            None,
+                            None,
+                        )
+                        for attr in attributes
+                    ]
+                else:
+                    self._description = None
+
+                if self.server_side:
+                    self._cursor = await prepared_stmt.cursor(*parameters)
+                    self._rowcount = -1
+                else:
+>                   self._rows = deque(await prepared_stmt.fetch(*parameters))
+                                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+../../../venvs/resilio/lib/python3.12/site-packages/sqlalchemy/dialects/postgresql/asyncpg.py:620:
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+../../../venvs/resilio/lib/python3.12/site-packages/asyncpg/prepared_stmt.py:177: in fetch
+    data = await self.__bind_execute(args, 0, timeout)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../../venvs/resilio/lib/python3.12/site-packages/asyncpg/prepared_stmt.py:268: in __bind_execute
+    data, status, _ = await self.__do_execute(
+../../../venvs/resilio/lib/python3.12/site-packages/asyncpg/prepared_stmt.py:257: in __do_execute
+    return await executor(protocol)
+           ^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+>   ???
+E   asyncpg.exceptions.StringDataRightTruncationError: value too long for type character varying(120)
+
+asyncpg/protocol/protocol.pyx:197: StringDataRightTruncationError
+
+The above exception was the direct cause of the following exception:
+
+self = <sqlalchemy.engine.base.Connection object at 0x10c42b290>
+dialect = <sqlalchemy.dialects.postgresql.asyncpg.PGDialect_asyncpg object at 0x10c311a30>
+context = <sqlalchemy.dialects.postgresql.asyncpg.PGExecutionContext_asyncpg object at 0x10c44d7c0>
+statement = <sqlalchemy.dialects.postgresql.asyncpg.PGCompiler_asyncpg object at 0x10c44d130>
+parameters = [(UUID('de1bc8e0-a9bb-4bd1-b2df-858f9f83e313'), UUID('79863496-fea6-4593-a13c-e663c591a83a'), UUID('07deb972-a410-4c2c...aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa__fanout__child', 'noop', 'READY', ...)]
+
+    def _exec_single_context(
+        self,
+        dialect: Dialect,
+        context: ExecutionContext,
+        statement: Union[str, Compiled],
+        parameters: Optional[_AnyMultiExecuteParams],
+    ) -> CursorResult[Unpack[TupleAny]]:
+        """continue the _execute_context() method for a single DBAPI
+        cursor.execute() or cursor.executemany() call.
+
+        """
+        if dialect.bind_typing is BindTyping.SETINPUTSIZES:
+            generic_setinputsizes = context._prepare_set_input_sizes()
+
+            if generic_setinputsizes:
+                try:
+                    dialect.do_set_input_sizes(
+                        context.cursor, generic_setinputsizes, context
+                    )
+                except BaseException as e:
+                    self._handle_dbapi_exception(
+                        e, str(statement), parameters, None, context
+                    )
+
+        cursor, str_statement, parameters = (
+            context.cursor,
+            context.statement,
+            context.parameters,
+        )
+
+        effective_parameters: Optional[_AnyExecuteParams]
+
+        if not context.executemany:
+            effective_parameters = parameters[0]
+        else:
+            effective_parameters = parameters
+
+        evt_handled: bool = False
+        try:
+            if self._has_events or self.engine._has_events:
+                for fn in self.dispatch.before_cursor_execute:
+                    str_statement, effective_parameters = fn(
+                        self,
+                        cursor,
+                        str_statement,
+                        effective_parameters,
+                        context,
+                        context.executemany,
+                    )
+
+            if self._echo:
+                self._log_info(str_statement)
+
+                stats = context._get_cache_stats()
+
+                self._log_parameters(
+                    effective_parameters, stats, ismulti=context.executemany
+                )
+
+            if context.execute_style is ExecuteStyle.EXECUTEMANY:
+                effective_parameters = cast(
+                    "_CoreMultiExecuteParams", effective_parameters
+                )
+                if self.dialect._has_events:
+                    for fn in self.dialect.dispatch.do_executemany:
+                        if fn(
+                            cursor,
+                            str_statement,
+                            effective_parameters,
+                            context,
+                        ):
+                            evt_handled = True
+                            break
+                if not evt_handled:
+                    self.dialect.do_executemany(
+                        cursor,
+                        str_statement,
+                        effective_parameters,
+                        context,
+                    )
+            elif not effective_parameters and context.no_parameters:
+                if self.dialect._has_events:
+                    for fn in self.dialect.dispatch.do_execute_no_params:
+                        if fn(cursor, str_statement, context):
+                            evt_handled = True
+                            break
+                if not evt_handled:
+                    self.dialect.do_execute_no_params(
+                        cursor, str_statement, context
+                    )
+            else:
+                effective_parameters = cast(
+                    "_CoreSingleExecuteParams", effective_parameters
+                )
+                if self.dialect._has_events:
+                    for fn in self.dialect.dispatch.do_execute:
+                        if fn(
+                            cursor,
+                            str_statement,
+                            effective_parameters,
+                            context,
+                        ):
+                            evt_handled = True
+                            break
+                if not evt_handled:
+>                   self.dialect.do_execute(
+                        cursor, str_statement, effective_parameters, context
+                    )
+
+../../../venvs/resilio/lib/python3.12/site-packages/sqlalchemy/engine/base.py:1977:
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+../../../venvs/resilio/lib/python3.12/site-packages/sqlalchemy/engine/default.py:1192: in do_execute
+    cursor.execute(statement, parameters)
+../../../venvs/resilio/lib/python3.12/site-packages/sqlalchemy/dialects/postgresql/asyncpg.py:671: in execute
+    await_(self._prepare_and_execute(operation, parameters))
+../../../venvs/resilio/lib/python3.12/site-packages/sqlalchemy/util/concurrency.py:171: in await_
+    return current.parent.switch(awaitable)  # type: ignore[no-any-return]
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../../venvs/resilio/lib/python3.12/site-packages/sqlalchemy/util/concurrency.py:209: in greenlet_spawn
+    value = await result
+            ^^^^^^^^^^^^
+../../../venvs/resilio/lib/python3.12/site-packages/sqlalchemy/dialects/postgresql/asyncpg.py:633: in _prepare_and_execute
+    self._handle_exception(error)
+../../../venvs/resilio/lib/python3.12/site-packages/sqlalchemy/dialects/postgresql/asyncpg.py:583: in _handle_exception
+    self._adapt_connection._handle_exception(error)
+../../../venvs/resilio/lib/python3.12/site-packages/sqlalchemy/dialects/postgresql/asyncpg.py:862: in _handle_exception
+    super()._handle_exception(error)
+../../../venvs/resilio/lib/python3.12/site-packages/sqlalchemy/connectors/asyncio.py:430: in _handle_exception
+    self._handle_exception_no_connection(self.dbapi, error)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+cls = <class 'sqlalchemy.dialects.postgresql.asyncpg.AsyncAdapt_asyncpg_connection'>
+dbapi = <sqlalchemy.dialects.postgresql.asyncpg.AsyncAdapt_asyncpg_dbapi object at 0x10c20aa80>
+error = StringDataRightTruncationError('value too long for type character varying(120)')
+
+    @classmethod
+    def _handle_exception_no_connection(
+        cls, dbapi: Any, error: Exception
+    ) -> NoReturn:
+        if not isinstance(error, AsyncAdapt_asyncpg_dbapi.Error):
+            exception_mapping = dbapi._asyncpg_error_translate
+
+            for super_ in type(error).__mro__:
+                if super_ in exception_mapping:
+                    message = error.args[0]
+                    translated_error = exception_mapping[super_](
+                        message, error
+                    )
+>                   raise translated_error from error
+E                   sqlalchemy.dialects.postgresql.asyncpg.AsyncAdapt_asyncpg_dbapi.DataError: value too long for type character varying(120)
+
+../../../venvs/resilio/lib/python3.12/site-packages/sqlalchemy/dialects/postgresql/asyncpg.py:855: DataError
+
+The above exception was the direct cause of the following exception:
+
+database = <resilio.db.session.Database object at 0x10c23f4a0>
+compensation = False
+
+    @pytest.mark.parametrize("compensation", [False, True])
+    async def test_generated_task_keys_fit_the_persisted_key_limit(
+        database: Database, compensation: bool
+    ) -> None:
+        long_key = "a" * 120
+        run_id = await start(
+            database,
+            [
+                TaskDefinitionCreate(task_key=long_key, handler="noop", compensation_handler="echo" if compensation else None),
+                TaskDefinitionCreate(task_key="failer", handler="noop", depends_on=[long_key], max_attempts=1),
+            ],
+        )
+        execution = TaskExecutionService(database)
+        [root_id] = await Scheduler(database).schedule_ready_tasks()
+        await execution.claim_task(root_id)
+>       await execution.complete_task(
+            root_id,
+            output=None if compensation else {"dynamic_tasks": [{"id": "child", "handler": "noop"}]},
+        )
+
+tests/integration/test_saga_failure_isolation.py:305:
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+src/resilio/workflow/execution.py:289: in complete_task
+    spawned_count = await self._spawn_dynamic_tasks(
+src/resilio/workflow/execution.py:714: in _spawn_dynamic_tasks
+    await session.flush()
+../../../venvs/resilio/lib/python3.12/site-packages/sqlalchemy/ext/asyncio/session.py:1031: in flush
+    await greenlet_spawn(self.sync_session.flush, objects=objects)
+../../../venvs/resilio/lib/python3.12/site-packages/sqlalchemy/util/concurrency.py:216: in greenlet_spawn
+    result = context.switch(value)
+             ^^^^^^^^^^^^^^^^^^^^^
+../../../venvs/resilio/lib/python3.12/site-packages/sqlalchemy/orm/session.py:4626: in flush
+    self._flush(objects)
+<sqlalchemy generated warned() wrapper for sqlalchemy.orm.session.Session._flush>:2: in _flush
+    return target(fn, self, objects=objects)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../../venvs/resilio/lib/python3.12/site-packages/sqlalchemy/util/deprecations.py:281: in warned
+    return fn(*args, **kwargs)  # type: ignore[no-any-return]
+           ^^^^^^^^^^^^^^^^^^^
+../../../venvs/resilio/lib/python3.12/site-packages/sqlalchemy/orm/session.py:4769: in _flush
+    with util.safe_reraise():
+../../../venvs/resilio/lib/python3.12/site-packages/sqlalchemy/util/langhelpers.py:166: in __exit__
+    raise exc_value.with_traceback(exc_tb)
+../../../venvs/resilio/lib/python3.12/site-packages/sqlalchemy/orm/session.py:4730: in _flush
+    flush_context.execute()
+../../../venvs/resilio/lib/python3.12/site-packages/sqlalchemy/orm/unitofwork.py:467: in execute
+    rec.execute(self)
+../../../venvs/resilio/lib/python3.12/site-packages/sqlalchemy/orm/unitofwork.py:643: in execute
+    util.preloaded.orm_persistence._save_obj(
+../../../venvs/resilio/lib/python3.12/site-packages/sqlalchemy/orm/persistence.py:92: in _save_obj
+    _emit_insert_statements(
+../../../venvs/resilio/lib/python3.12/site-packages/sqlalchemy/orm/persistence.py:1250: in _emit_insert_statements
+    result = connection.execute(
+../../../venvs/resilio/lib/python3.12/site-packages/sqlalchemy/engine/base.py:1494: in execute
+    return meth(
+../../../venvs/resilio/lib/python3.12/site-packages/sqlalchemy/sql/elements.py:534: in _execute_on_connection
+    return connection._execute_clauseelement(
+../../../venvs/resilio/lib/python3.12/site-packages/sqlalchemy/engine/base.py:1714: in _execute_clauseelement
+    ret = self._execute_context(
+../../../venvs/resilio/lib/python3.12/site-packages/sqlalchemy/engine/base.py:1868: in _execute_context
+    return self._exec_single_context(
+../../../venvs/resilio/lib/python3.12/site-packages/sqlalchemy/engine/base.py:1996: in _exec_single_context
+    self._handle_dbapi_exception(
+../../../venvs/resilio/lib/python3.12/site-packages/sqlalchemy/engine/base.py:2351: in _handle_dbapi_exception
+    raise sqlalchemy_exception.with_traceback(exc_info[2]) from e
+../../../venvs/resilio/lib/python3.12/site-packages/sqlalchemy/engine/base.py:1977: in _exec_single_context
+    self.dialect.do_execute(
+../../../venvs/resilio/lib/python3.12/site-packages/sqlalchemy/engine/default.py:1192: in do_execute
+    cursor.execute(statement, parameters)
+../../../venvs/resilio/lib/python3.12/site-packages/sqlalchemy/dialects/postgresql/asyncpg.py:671: in execute
+    await_(self._prepare_and_execute(operation, parameters))
+../../../venvs/resilio/lib/python3.12/site-packages/sqlalchemy/util/concurrency.py:171: in await_
+    return current.parent.switch(awaitable)  # type: ignore[no-any-return]
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../../venvs/resilio/lib/python3.12/site-packages/sqlalchemy/util/concurrency.py:209: in greenlet_spawn
+    value = await result
+            ^^^^^^^^^^^^
+../../../venvs/resilio/lib/python3.12/site-packages/sqlalchemy/dialects/postgresql/asyncpg.py:633: in _prepare_and_execute
+    self._handle_exception(error)
+../../../venvs/resilio/lib/python3.12/site-packages/sqlalchemy/dialects/postgresql/asyncpg.py:583: in _handle_exception
+    self._adapt_connection._handle_exception(error)
+../../../venvs/resilio/lib/python3.12/site-packages/sqlalchemy/dialects/postgresql/asyncpg.py:862: in _handle_exception
+    super()._handle_exception(error)
+../../../venvs/resilio/lib/python3.12/site-packages/sqlalchemy/connectors/asyncio.py:430: in _handle_exception
+    self._handle_exception_no_connection(self.dbapi, error)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+cls = <class 'sqlalchemy.dialects.postgresql.asyncpg.AsyncAdapt_asyncpg_connection'>
+dbapi = <sqlalchemy.dialects.postgresql.asyncpg.AsyncAdapt_asyncpg_dbapi object at 0x10c20aa80>
+error = StringDataRightTruncationError('value too long for type character varying(120)')
+
+    @classmethod
+    def _handle_exception_no_connection(
+        cls, dbapi: Any, error: Exception
+    ) -> NoReturn:
+        if not isinstance(error, AsyncAdapt_asyncpg_dbapi.Error):
+            exception_mapping = dbapi._asyncpg_error_translate
+
+            for super_ in type(error).__mro__:
+                if super_ in exception_mapping:
+                    message = error.args[0]
+                    translated_error = exception_mapping[super_](
+                        message, error
+                    )
+>                   raise translated_error from error
+E                   sqlalchemy.exc.DataError: (sqlalchemy.dialects.postgresql.asyncpg.DataError) value too long for type character varying(120)
+E                   [SQL: INSERT INTO task_runs (id, workflow_run_id, task_definition_id, task_key, dynamic_handler, status, priority, remaining_dependencies, attempt_count, max_attempts, next_retry_at, queued_at, started_at, completed_at, lease_token, lease_expires_at, assigned_worker_id, input) VALUES ($1::UUID, $2::UUID, $3::UUID, $4::VARCHAR, $5::VARCHAR, $6, $7::INTEGER, $8::INTEGER, $9::INTEGER, $10::INTEGER, $11::TIMESTAMP WITH TIME ZONE, $12::TIMESTAMP WITH TIME ZONE, $13::TIMESTAMP WITH TIME ZONE, $14::TIMESTAMP WITH TIME ZONE, $15::UUID, $16::TIMESTAMP WITH TIME ZONE, $17::UUID, $18::JSONB) RETURNING task_runs.created_at, task_runs.updated_at]
+E                   [parameters: (UUID('de1bc8e0-a9bb-4bd1-b2df-858f9f83e313'), UUID('79863496-fea6-4593-a13c-e663c591a83a'), UUID('07deb972-a410-4c2c-87f9-f4207c1e58b1'), 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa__fanout__child', 'noop', 'READY', 0, 0, 0, 3, None, None, None, None, None, None, None, '{}')]
+E                   (Background on this error at: https://sqlalche.me/e/21/9h9h)
+
+../../../venvs/resilio/lib/python3.12/site-packages/sqlalchemy/dialects/postgresql/asyncpg.py:855: DataError
+---------------------------- Captured stderr setup -----------------------------
+INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
+INFO  [alembic.runtime.migration] Will assume transactional DDL.
+__________ test_generated_task_keys_fit_the_persisted_key_limit[True] __________
+
+self = <sqlalchemy.dialects.postgresql.asyncpg.AsyncAdapt_asyncpg_cursor object at 0x10c8aceb0>
+operation = 'INSERT INTO task_runs (id, workflow_run_id, task_definition_id, task_key, dynamic_handler, status, priority, remainin... $15::UUID, $16::TIMESTAMP WITH TIME ZONE, $17::UUID, $18::JSONB) RETURNING task_runs.created_at, task_runs.updated_at'
+parameters = (UUID('b384acf5-f403-47a7-932a-2c448060330b'), UUID('15d4cf25-3e0e-4afc-a765-f4f01ea7d8ff'), UUID('c89c50d2-ddea-4a80-...aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa__compensate', 'echo', 'READY', ...)
+
+    async def _prepare_and_execute(self, operation, parameters):
+        adapt_connection = self._adapt_connection
+
+        async with adapt_connection._execute_mutex:
+            if adapt_connection._transaction is None:
+                await adapt_connection._start_transaction()
+
+            if parameters is None:
+                parameters = ()
+
+            try:
+                prepared_stmt, attributes = await adapt_connection._prepare(
+                    operation, self._invalidate_schema_cache_asof
+                )
+
+                if attributes:
+                    self._description = [
+                        (
+                            attr.name,
+                            attr.type.oid,
+                            None,
+                            None,
+                            None,
+                            None,
+                            None,
+                        )
+                        for attr in attributes
+                    ]
+                else:
+                    self._description = None
+
+                if self.server_side:
+                    self._cursor = await prepared_stmt.cursor(*parameters)
+                    self._rowcount = -1
+                else:
+>                   self._rows = deque(await prepared_stmt.fetch(*parameters))
+                                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+../../../venvs/resilio/lib/python3.12/site-packages/sqlalchemy/dialects/postgresql/asyncpg.py:620:
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+../../../venvs/resilio/lib/python3.12/site-packages/asyncpg/prepared_stmt.py:177: in fetch
+    data = await self.__bind_execute(args, 0, timeout)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../../venvs/resilio/lib/python3.12/site-packages/asyncpg/prepared_stmt.py:268: in __bind_execute
+    data, status, _ = await self.__do_execute(
+../../../venvs/resilio/lib/python3.12/site-packages/asyncpg/prepared_stmt.py:257: in __do_execute
+    return await executor(protocol)
+           ^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+>   ???
+E   asyncpg.exceptions.StringDataRightTruncationError: value too long for type character varying(120)
+
+asyncpg/protocol/protocol.pyx:197: StringDataRightTruncationError
+
+The above exception was the direct cause of the following exception:
+
+self = <sqlalchemy.engine.base.Connection object at 0x10c8ca540>
+dialect = <sqlalchemy.dialects.postgresql.asyncpg.PGDialect_asyncpg object at 0x10c483d10>
+context = <sqlalchemy.dialects.postgresql.asyncpg.PGExecutionContext_asyncpg object at 0x10c489be0>
+statement = <sqlalchemy.dialects.postgresql.asyncpg.PGCompiler_asyncpg object at 0x10c489af0>
+parameters = [(UUID('b384acf5-f403-47a7-932a-2c448060330b'), UUID('15d4cf25-3e0e-4afc-a765-f4f01ea7d8ff'), UUID('c89c50d2-ddea-4a80...aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa__compensate', 'echo', 'READY', ...)]
+
+    def _exec_single_context(
+        self,
+        dialect: Dialect,
+        context: ExecutionContext,
+        statement: Union[str, Compiled],
+        parameters: Optional[_AnyMultiExecuteParams],
+    ) -> CursorResult[Unpack[TupleAny]]:
+        """continue the _execute_context() method for a single DBAPI
+        cursor.execute() or cursor.executemany() call.
+
+        """
+        if dialect.bind_typing is BindTyping.SETINPUTSIZES:
+            generic_setinputsizes = context._prepare_set_input_sizes()
+
+            if generic_setinputsizes:
+                try:
+                    dialect.do_set_input_sizes(
+                        context.cursor, generic_setinputsizes, context
+                    )
+                except BaseException as e:
+                    self._handle_dbapi_exception(
+                        e, str(statement), parameters, None, context
+                    )
+
+        cursor, str_statement, parameters = (
+            context.cursor,
+            context.statement,
+            context.parameters,
+        )
+
+        effective_parameters: Optional[_AnyExecuteParams]
+
+        if not context.executemany:
+            effective_parameters = parameters[0]
+        else:
+            effective_parameters = parameters
+
+        evt_handled: bool = False
+        try:
+            if self._has_events or self.engine._has_events:
+                for fn in self.dispatch.before_cursor_execute:
+                    str_statement, effective_parameters = fn(
+                        self,
+                        cursor,
+                        str_statement,
+                        effective_parameters,
+                        context,
+                        context.executemany,
+                    )
+
+            if self._echo:
+                self._log_info(str_statement)
+
+                stats = context._get_cache_stats()
+
+                self._log_parameters(
+                    effective_parameters, stats, ismulti=context.executemany
+                )
+
+            if context.execute_style is ExecuteStyle.EXECUTEMANY:
+                effective_parameters = cast(
+                    "_CoreMultiExecuteParams", effective_parameters
+                )
+                if self.dialect._has_events:
+                    for fn in self.dialect.dispatch.do_executemany:
+                        if fn(
+                            cursor,
+                            str_statement,
+                            effective_parameters,
+                            context,
+                        ):
+                            evt_handled = True
+                            break
+                if not evt_handled:
+                    self.dialect.do_executemany(
+                        cursor,
+                        str_statement,
+                        effective_parameters,
+                        context,
+                    )
+            elif not effective_parameters and context.no_parameters:
+                if self.dialect._has_events:
+                    for fn in self.dialect.dispatch.do_execute_no_params:
+                        if fn(cursor, str_statement, context):
+                            evt_handled = True
+                            break
+                if not evt_handled:
+                    self.dialect.do_execute_no_params(
+                        cursor, str_statement, context
+                    )
+            else:
+                effective_parameters = cast(
+                    "_CoreSingleExecuteParams", effective_parameters
+                )
+                if self.dialect._has_events:
+                    for fn in self.dialect.dispatch.do_execute:
+                        if fn(
+                            cursor,
+                            str_statement,
+                            effective_parameters,
+                            context,
+                        ):
+                            evt_handled = True
+                            break
+                if not evt_handled:
+>                   self.dialect.do_execute(
+                        cursor, str_statement, effective_parameters, context
+                    )
+
+../../../venvs/resilio/lib/python3.12/site-packages/sqlalchemy/engine/base.py:1977:
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+../../../venvs/resilio/lib/python3.12/site-packages/sqlalchemy/engine/default.py:1192: in do_execute
+    cursor.execute(statement, parameters)
+../../../venvs/resilio/lib/python3.12/site-packages/sqlalchemy/dialects/postgresql/asyncpg.py:671: in execute
+    await_(self._prepare_and_execute(operation, parameters))
+../../../venvs/resilio/lib/python3.12/site-packages/sqlalchemy/util/concurrency.py:171: in await_
+    return current.parent.switch(awaitable)  # type: ignore[no-any-return]
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../../venvs/resilio/lib/python3.12/site-packages/sqlalchemy/util/concurrency.py:209: in greenlet_spawn
+    value = await result
+            ^^^^^^^^^^^^
+../../../venvs/resilio/lib/python3.12/site-packages/sqlalchemy/dialects/postgresql/asyncpg.py:633: in _prepare_and_execute
+    self._handle_exception(error)
+../../../venvs/resilio/lib/python3.12/site-packages/sqlalchemy/dialects/postgresql/asyncpg.py:583: in _handle_exception
+    self._adapt_connection._handle_exception(error)
+../../../venvs/resilio/lib/python3.12/site-packages/sqlalchemy/dialects/postgresql/asyncpg.py:862: in _handle_exception
+    super()._handle_exception(error)
+../../../venvs/resilio/lib/python3.12/site-packages/sqlalchemy/connectors/asyncio.py:430: in _handle_exception
+    self._handle_exception_no_connection(self.dbapi, error)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+cls = <class 'sqlalchemy.dialects.postgresql.asyncpg.AsyncAdapt_asyncpg_connection'>
+dbapi = <sqlalchemy.dialects.postgresql.asyncpg.AsyncAdapt_asyncpg_dbapi object at 0x10c483ec0>
+error = StringDataRightTruncationError('value too long for type character varying(120)')
+
+    @classmethod
+    def _handle_exception_no_connection(
+        cls, dbapi: Any, error: Exception
+    ) -> NoReturn:
+        if not isinstance(error, AsyncAdapt_asyncpg_dbapi.Error):
+            exception_mapping = dbapi._asyncpg_error_translate
+
+            for super_ in type(error).__mro__:
+                if super_ in exception_mapping:
+                    message = error.args[0]
+                    translated_error = exception_mapping[super_](
+                        message, error
+                    )
+>                   raise translated_error from error
+E                   sqlalchemy.dialects.postgresql.asyncpg.AsyncAdapt_asyncpg_dbapi.DataError: value too long for type character varying(120)
+
+../../../venvs/resilio/lib/python3.12/site-packages/sqlalchemy/dialects/postgresql/asyncpg.py:855: DataError
+
+The above exception was the direct cause of the following exception:
+
+database = <resilio.db.session.Database object at 0x10c2de510>
+compensation = True
+
+    @pytest.mark.parametrize("compensation", [False, True])
+    async def test_generated_task_keys_fit_the_persisted_key_limit(
+        database: Database, compensation: bool
+    ) -> None:
+        long_key = "a" * 120
+        run_id = await start(
+            database,
+            [
+                TaskDefinitionCreate(task_key=long_key, handler="noop", compensation_handler="echo" if compensation else None),
+                TaskDefinitionCreate(task_key="failer", handler="noop", depends_on=[long_key], max_attempts=1),
+            ],
+        )
+        execution = TaskExecutionService(database)
+        [root_id] = await Scheduler(database).schedule_ready_tasks()
+        await execution.claim_task(root_id)
+        await execution.complete_task(
+            root_id,
+            output=None if compensation else {"dynamic_tasks": [{"id": "child", "handler": "noop"}]},
+        )
+        _, tasks, _ = await snapshot(database, run_id)
+        if compensation:
+            scheduled = await Scheduler(database).schedule_ready_tasks()
+            assert scheduled == [tasks["failer"].id]
+            await execution.claim_task(scheduled[0])
+>           await execution.fail_task(scheduled[0], error_type="PermanentError", error_message="terminal")
+
+tests/integration/test_saga_failure_isolation.py:314:
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+src/resilio/workflow/execution.py:513: in fail_task
+    await self._trigger_saga_compensations(
+src/resilio/workflow/execution.py:777: in _trigger_saga_compensations
+    await session.flush()
+../../../venvs/resilio/lib/python3.12/site-packages/sqlalchemy/ext/asyncio/session.py:1031: in flush
+    await greenlet_spawn(self.sync_session.flush, objects=objects)
+../../../venvs/resilio/lib/python3.12/site-packages/sqlalchemy/util/concurrency.py:216: in greenlet_spawn
+    result = context.switch(value)
+             ^^^^^^^^^^^^^^^^^^^^^
+../../../venvs/resilio/lib/python3.12/site-packages/sqlalchemy/orm/session.py:4626: in flush
+    self._flush(objects)
+<sqlalchemy generated warned() wrapper for sqlalchemy.orm.session.Session._flush>:2: in _flush
+    return target(fn, self, objects=objects)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../../venvs/resilio/lib/python3.12/site-packages/sqlalchemy/util/deprecations.py:281: in warned
+    return fn(*args, **kwargs)  # type: ignore[no-any-return]
+           ^^^^^^^^^^^^^^^^^^^
+../../../venvs/resilio/lib/python3.12/site-packages/sqlalchemy/orm/session.py:4769: in _flush
+    with util.safe_reraise():
+../../../venvs/resilio/lib/python3.12/site-packages/sqlalchemy/util/langhelpers.py:166: in __exit__
+    raise exc_value.with_traceback(exc_tb)
+../../../venvs/resilio/lib/python3.12/site-packages/sqlalchemy/orm/session.py:4730: in _flush
+    flush_context.execute()
+../../../venvs/resilio/lib/python3.12/site-packages/sqlalchemy/orm/unitofwork.py:467: in execute
+    rec.execute(self)
+../../../venvs/resilio/lib/python3.12/site-packages/sqlalchemy/orm/unitofwork.py:643: in execute
+    util.preloaded.orm_persistence._save_obj(
+../../../venvs/resilio/lib/python3.12/site-packages/sqlalchemy/orm/persistence.py:92: in _save_obj
+    _emit_insert_statements(
+../../../venvs/resilio/lib/python3.12/site-packages/sqlalchemy/orm/persistence.py:1250: in _emit_insert_statements
+    result = connection.execute(
+../../../venvs/resilio/lib/python3.12/site-packages/sqlalchemy/engine/base.py:1494: in execute
+    return meth(
+../../../venvs/resilio/lib/python3.12/site-packages/sqlalchemy/sql/elements.py:534: in _execute_on_connection
+    return connection._execute_clauseelement(
+../../../venvs/resilio/lib/python3.12/site-packages/sqlalchemy/engine/base.py:1714: in _execute_clauseelement
+    ret = self._execute_context(
+../../../venvs/resilio/lib/python3.12/site-packages/sqlalchemy/engine/base.py:1868: in _execute_context
+    return self._exec_single_context(
+../../../venvs/resilio/lib/python3.12/site-packages/sqlalchemy/engine/base.py:1996: in _exec_single_context
+    self._handle_dbapi_exception(
+../../../venvs/resilio/lib/python3.12/site-packages/sqlalchemy/engine/base.py:2351: in _handle_dbapi_exception
+    raise sqlalchemy_exception.with_traceback(exc_info[2]) from e
+../../../venvs/resilio/lib/python3.12/site-packages/sqlalchemy/engine/base.py:1977: in _exec_single_context
+    self.dialect.do_execute(
+../../../venvs/resilio/lib/python3.12/site-packages/sqlalchemy/engine/default.py:1192: in do_execute
+    cursor.execute(statement, parameters)
+../../../venvs/resilio/lib/python3.12/site-packages/sqlalchemy/dialects/postgresql/asyncpg.py:671: in execute
+    await_(self._prepare_and_execute(operation, parameters))
+../../../venvs/resilio/lib/python3.12/site-packages/sqlalchemy/util/concurrency.py:171: in await_
+    return current.parent.switch(awaitable)  # type: ignore[no-any-return]
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../../venvs/resilio/lib/python3.12/site-packages/sqlalchemy/util/concurrency.py:209: in greenlet_spawn
+    value = await result
+            ^^^^^^^^^^^^
+../../../venvs/resilio/lib/python3.12/site-packages/sqlalchemy/dialects/postgresql/asyncpg.py:633: in _prepare_and_execute
+    self._handle_exception(error)
+../../../venvs/resilio/lib/python3.12/site-packages/sqlalchemy/dialects/postgresql/asyncpg.py:583: in _handle_exception
+    self._adapt_connection._handle_exception(error)
+../../../venvs/resilio/lib/python3.12/site-packages/sqlalchemy/dialects/postgresql/asyncpg.py:862: in _handle_exception
+    super()._handle_exception(error)
+../../../venvs/resilio/lib/python3.12/site-packages/sqlalchemy/connectors/asyncio.py:430: in _handle_exception
+    self._handle_exception_no_connection(self.dbapi, error)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+cls = <class 'sqlalchemy.dialects.postgresql.asyncpg.AsyncAdapt_asyncpg_connection'>
+dbapi = <sqlalchemy.dialects.postgresql.asyncpg.AsyncAdapt_asyncpg_dbapi object at 0x10c483ec0>
+error = StringDataRightTruncationError('value too long for type character varying(120)')
+
+    @classmethod
+    def _handle_exception_no_connection(
+        cls, dbapi: Any, error: Exception
+    ) -> NoReturn:
+        if not isinstance(error, AsyncAdapt_asyncpg_dbapi.Error):
+            exception_mapping = dbapi._asyncpg_error_translate
+
+            for super_ in type(error).__mro__:
+                if super_ in exception_mapping:
+                    message = error.args[0]
+                    translated_error = exception_mapping[super_](
+                        message, error
+                    )
+>                   raise translated_error from error
+E                   sqlalchemy.exc.DataError: (sqlalchemy.dialects.postgresql.asyncpg.DataError) value too long for type character varying(120)
+E                   [SQL: INSERT INTO task_runs (id, workflow_run_id, task_definition_id, task_key, dynamic_handler, status, priority, remaining_dependencies, attempt_count, max_attempts, next_retry_at, queued_at, started_at, completed_at, lease_token, lease_expires_at, assigned_worker_id, input) VALUES ($1::UUID, $2::UUID, $3::UUID, $4::VARCHAR, $5::VARCHAR, $6, $7::INTEGER, $8::INTEGER, $9::INTEGER, $10::INTEGER, $11::TIMESTAMP WITH TIME ZONE, $12::TIMESTAMP WITH TIME ZONE, $13::TIMESTAMP WITH TIME ZONE, $14::TIMESTAMP WITH TIME ZONE, $15::UUID, $16::TIMESTAMP WITH TIME ZONE, $17::UUID, $18::JSONB) RETURNING task_runs.created_at, task_runs.updated_at]
+E                   [parameters: (UUID('b384acf5-f403-47a7-932a-2c448060330b'), UUID('15d4cf25-3e0e-4afc-a765-f4f01ea7d8ff'), UUID('c89c50d2-ddea-4a80-bb20-aa1e7c9e02ec'), 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa__compensate', 'echo', 'READY', 10, 0, 0, 3, None, None, None, None, None, None, None, '{}')]
+E                   (Background on this error at: https://sqlalche.me/e/21/9h9h)
+
+../../../venvs/resilio/lib/python3.12/site-packages/sqlalchemy/dialects/postgresql/asyncpg.py:855: DataError
+---------------------------- Captured stderr setup -----------------------------
+INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
+INFO  [alembic.runtime.migration] Will assume transactional DDL.
+=========================== short test summary info ============================
+FAILED tests/integration/test_saga_failure_isolation.py::test_stale_normal_queue_delivery_cannot_claim_on_failed_run
+FAILED tests/integration/test_saga_failure_isolation.py::test_compensation_key_cannot_be_shadowed_by_an_ordinary_task
+FAILED tests/integration/test_saga_failure_isolation.py::test_generated_task_keys_fit_the_persisted_key_limit[False]
+FAILED tests/integration/test_saga_failure_isolation.py::test_generated_task_keys_fit_the_persisted_key_limit[True]
+4 failed, 11 deselected in 6.36s

@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Resilio — Distributed Workflow Orchestration Platform</title>
-  <meta name="description" content="Fault-tolerant distributed DAG workflow engine using PostgreSQL transactional outbox, Redis Streams, lease fencing, WebSockets, and verified SIGKILL crash recovery." />
+  <meta name="description" content="Fault-tolerant distributed DAG workflow engine using PostgreSQL transactional outbox, Redis Streams, lease ownership, WebSockets, and verified SIGKILL crash recovery." />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -24,11 +24,11 @@
   <main id="top">
     <section class="hero">
       <div class="container">
-        <p class="eyebrow">Distributed Systems · PostgreSQL Outbox · Redis Streams · Lease Fencing</p>
+        <p class="eyebrow">Distributed Systems · PostgreSQL Outbox · Redis Streams · Lease Ownership</p>
         <h1>Resilio — Fault-Tolerant Workflow Orchestrator</h1>
         <p class="lead">
           A durable DAG workflow execution engine where PostgreSQL owns all authoritative state,
-          Redis Streams delivers work via a transactional outbox, monotonic fencing tokens block stale
+          Redis Streams delivers work via a transactional outbox, random UUID lease tokens block stale
           worker commits, and live events fan out to a React Flow operations console over WebSockets.
         </p>
         <div class="cta-row">
@@ -40,7 +40,7 @@
         <div class="metrics-grid">
           <div class="metric-card">
             <span class="metric-val">+50.95%</span>
-            <span class="metric-label">Throughput gain via batch-locking scheduler (81.1 &rarr; 122.4 tasks/s)</span>
+            <span class="metric-label">Historical gain from combined scheduler changes (81.1 &rarr; 122.4 tasks/s)</span>
           </div>
           <div class="metric-card">
             <span class="metric-val">&minus;90.02%</span>
@@ -52,7 +52,7 @@
           </div>
           <div class="metric-card">
             <span class="metric-val">7 / 7 Chaos</span>
-            <span class="metric-label">Live Toxiproxy &amp; kill tests + 143 unit, integration &amp; E2E tests</span>
+            <span class="metric-label">Historical Toxiproxy &amp; kill campaign; automated unit, integration &amp; browser coverage</span>
           </div>
         </div>
       </div>
@@ -62,10 +62,10 @@
       <div class="container">
         <div class="section-head">
           <div>
-            <h2>Interactive DAG &amp; Lease-Fencing Recovery Simulator</h2>
+            <h2>Interactive DAG &amp; Lease-Ownership Recovery Simulator</h2>
             <p class="muted">
               Step through a 4-task DAG workflow and trigger a <code>SIGKILL</code> on Worker 1 mid-execution
-              to inspect exact PostgreSQL outbox, lease expiry, and fencing-token transitions.
+              to explore a simplified illustration of outbox delivery, lease expiry, and lease-token checks. This scripted simulator does not execute backend transactions.
             </p>
           </div>
           <div class="controls">
@@ -106,8 +106,8 @@
       <div class="container">
         <h2>Measured Performance &amp; Saturation Analysis</h2>
         <p class="muted">
-          6,000 measured tasks across 1, 2, 4, 8, and 16 workers (3 repeats &times; 400 tasks + warmup),
-          instrumented with durable event timestamps and live Docker CPU/memory telemetry. Click any chart to zoom.
+          6,000 measured tasks across 1, 2, 4, 8, and 16 workers (3 repeats &times; 400 measured tasks at each worker count),
+          per historical campaign, excluding warmup tasks. The two-worker pre/post subsets contain 1,200 tasks each; final-run charts are a separate campaign. Several scheduler changes were bundled. Click any chart to zoom.
         </p>
 
         <div class="charts-grid">
@@ -115,13 +115,13 @@
             <button type="button" class="chart-btn" data-src="assets/throughput.svg" data-caption="Measured task throughput across 1 to 16 workers">
               <img src="assets/throughput.svg" alt="Resilio worker throughput chart" loading="lazy" />
             </button>
-            <figcaption><strong>Throughput vs. Workers:</strong> Peaks at 120.0 tasks/s; PostgreSQL workflow-row serialization caps scaling beyond 4 workers.</figcaption>
+            <figcaption><strong>Throughput vs. Workers:</strong> The final local campaign peaks at 120.0 tasks/s at one worker; throughput declines as workers increase.</figcaption>
           </figure>
           <figure class="chart-card">
             <button type="button" class="chart-btn" data-src="assets/latency.svg" data-caption="Scheduling, queue, and end-to-end p95 latency across 1 to 16 workers">
               <img src="assets/latency.svg" alt="Resilio p95 latency chart" loading="lazy" />
             </button>
-            <figcaption><strong>p95 Latency Breakdown:</strong> Batch-locking cut scheduling p95 by 90.02% (4,605 ms &rarr; 459.7 ms).</figcaption>
+            <figcaption><strong>p95 Latency Breakdown:</strong> The separate pre/post campaign reduced scheduling p95 by 90.02% (4,605 ms &rarr; 459.7 ms).</figcaption>
           </figure>
           <figure class="chart-card">
             <button type="button" class="chart-btn" data-src="assets/queue-depth.svg" data-caption="Reconstructed durable queue depth over time">
@@ -130,7 +130,7 @@
             <figcaption><strong>Durable Queue Depth:</strong> Reconstructed directly from <code>TASK_QUEUED</code> / <code>TASK_CLAIMED</code> events with zero negative drift.</figcaption>
           </figure>
           <figure class="chart-card">
-            <button type="button" class="chart-btn" data-src="assets/recovery.svg" data-caption="Worker SIGKILL crash recovery timeline with ABANDONED to SUCCEEDED fencing">
+            <button type="button" class="chart-btn" data-src="assets/recovery.svg" data-caption="Worker SIGKILL crash recovery timeline with ABANDONED to SUCCEEDED attempt history">
               <img src="assets/recovery.svg" alt="Resilio crash recovery chart" loading="lazy" />
             </button>
             <figcaption><strong>Worker SIGKILL Recovery:</strong> 11.97 s kill-to-success, 1.65 s lease-expiry-to-reclaim, zero duplicate commits.</figcaption>
@@ -162,7 +162,7 @@
           </table>
         </div>
         <p class="table-note">
-          <strong>Root-cause finding &amp; mitigation:</strong> Redis CPU stayed under 1.6% while PostgreSQL CPU climbed to 41.3% due to wide-workflow completion locks. Adding an atomic <code>remaining_tasks</code> decrement eliminated full <code>COUNT(*)</code> scans, and lease heartbeats now validate ownership without locking the parent <code>workflow_runs</code> row.
+          <strong>Historical observations and current limits:</strong> Redis CPU stayed under 1.6% while PostgreSQL CPU reached 41.3%, consistent with workflow-row contention. Normal completions use a remaining-task counter. Heartbeats acquire the workflow lock to keep failure and cancellation ordering consistent. These measurements have not been rerun for the current changes.
         </p>
       </div>
     </section>
@@ -187,7 +187,7 @@
             <tbody>
               <tr><td><code>scheduler_termination</code></td><td><code>SIGKILL</code> during active 2-task DAG</td><td>Restart activates blocked child; exactly one claim &amp; success per task</td></tr>
               <tr><td><code>dispatcher_termination</code></td><td><code>SIGKILL</code> before Redis publish</td><td>Task stays <code>QUEUED</code> with 0 attempts; restart drains outbox once</td></tr>
-              <tr><td><code>worker_termination</code></td><td>Worker 1 <code>SIGKILL</code> mid-handler</td><td>Attempt 1 &rarr; <code>ABANDONED</code>; Worker 2 claims attempt 2 with new fence token</td></tr>
+              <tr><td><code>worker_termination</code></td><td>Worker 1 <code>SIGKILL</code> mid-handler</td><td>Attempt 1 &rarr; <code>ABANDONED</code>; Worker 2 claims attempt 2 with new lease token</td></tr>
               <tr><td><code>duplicate_delivery</code></td><td>Injected duplicate Redis <code>XADD</code></td><td>Two stream deliveries yield one DB claim, one success, zero pending</td></tr>
               <tr><td><code>network_latency</code></td><td>750 ms &plusmn; 100 ms Redis latency via Toxiproxy</td><td>3-stage workflow completes with contiguous event history &amp; single claim</td></tr>
               <tr><td><code>redis_interruption</code></td><td>Redis container stopped mid-outbox</td><td><code>/ready</code> returns 503; Redis restart restores readiness &amp; completes task</td></tr>
@@ -205,15 +205,15 @@
           <article class="info-card">
             <h3>Transactional Outbox</h3>
             <p>
-              Scheduler commits task readiness and outbox rows in a single PostgreSQL transaction using
+              Scheduler commits queued task state and outbox rows in a single PostgreSQL transaction using
               deterministic lock ordering and <code>FOR UPDATE SKIP LOCKED</code>, eliminating DB/queue dual-write hazards.
             </p>
           </article>
           <article class="info-card">
-            <h3>Leases &amp; Fencing Tokens</h3>
+            <h3>Leases &amp; Ownership Tokens</h3>
             <p>
-              Workers acquire time-bounded leases with monotonic fencing tokens and background heartbeats.
-              Expired leases trigger automatic reassignment while rejecting late writes from dead workers.
+              Workers acquire time-bounded leases with random UUID lease tokens and background heartbeats.
+              PostgreSQL rejects results with expired or replaced tokens. These are not monotonic fencing counters, and external effects require handler idempotency.
             </p>
           </article>
           <article class="info-card">
@@ -239,7 +239,7 @@
         </div>
         <div class="tab-panel" id="tab-compose">
 <pre><code>make bootstrap
-make check                  # ruff, mypy --strict, 75 pytest, vitest, tsc, vite build
+make check                  # ruff, mypy --strict, pytest, vitest, tsc, vite build
 docker compose up --build -d
 make reliability            # 7 live SIGKILL / Toxiproxy fault scenarios
 make benchmark              # 1/2/4/8/16-worker throughput &amp; latency campaign</code></pre>

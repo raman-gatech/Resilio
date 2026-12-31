@@ -1,0 +1,38 @@
+[
+  {
+    "command": [
+      "npm",
+      "run",
+      "lint"
+    ],
+    "exit_code": 0,
+    "output": "\n> resilio-operations-console@0.1.0 lint\n> eslint .\n\n"
+  },
+  {
+    "command": [
+      "npm",
+      "run",
+      "typecheck"
+    ],
+    "exit_code": 0,
+    "output": "\n> resilio-operations-console@0.1.0 typecheck\n> tsc -b --pretty false\n\n"
+  },
+  {
+    "command": [
+      "npm",
+      "run",
+      "test:run"
+    ],
+    "exit_code": 0,
+    "output": "\n> resilio-operations-console@0.1.0 test:run\n> vitest run\n\n\n RUN  v4.1.11 /Users/ramanathanswaminathan/Library/Application Support/CodexPortfolioAudit/2026-12-31/repos/Resilio/frontend\n\n\n Test Files  2 passed (2)\n      Tests  7 passed (7)\n   Start at  13:23:59\n   Duration  5.21s (transform 633ms, setup 505ms, import 628ms, tests 2.92s, environment 2.55s)\n\n"
+  },
+  {
+    "command": [
+      "npm",
+      "run",
+      "build"
+    ],
+    "exit_code": 0,
+    "output": "\n> resilio-operations-console@0.1.0 build\n> tsc -b && vite build\n\nvite v8.2.2 building client environment for production...\ntransforming...\n\u2713 2517 modules transformed.\nrendering chunks...\ncomputing gzip size...\ndist/index.html                               0.56 kB \u2502 gzip:   0.33 kB\ndist/assets/WorkflowGraph-DLioOiRN.css       15.41 kB \u2502 gzip:   2.56 kB\ndist/assets/index-CL4ZlJYn.css               22.71 kB \u2502 gzip:   5.70 kB\ndist/assets/chevron-left-CyTNZsdY.js          0.11 kB \u2502 gzip:   0.13 kB\ndist/assets/rotate-ccw-NVfOW9Sv.js            0.18 kB \u2502 gzip:   0.17 kB\ndist/assets/useResource-Cjdb1Zzq.js           1.84 kB \u2502 gzip:   0.88 kB\ndist/assets/StatusBadge-nTKXltll.js           2.79 kB \u2502 gzip:   1.29 kB\ndist/assets/WorkflowsPage-BQcCroiQ.js         3.27 kB \u2502 gzip:   1.37 kB\ndist/assets/DeadLetterPage-DD015QMI.js        4.35 kB \u2502 gzip:   1.61 kB\ndist/assets/WorkersPage-BQuNqD7q.js           6.19 kB \u2502 gzip:   1.92 kB\ndist/assets/CreateWorkflowPage-C2EAvPn5.js    7.24 kB \u2502 gzip:   2.68 kB\ndist/assets/WorkflowDetailPage-eL_wHYIN.js    8.28 kB \u2502 gzip:   2.62 kB\ndist/assets/with-selector-AZs9EQqh.js        10.85 kB \u2502 gzip:   4.61 kB\ndist/assets/WorkflowGraph-C0FLygwC.js       167.88 kB \u2502 gzip:  53.30 kB\ndist/assets/index-CRAiGMeg.js               238.34 kB \u2502 gzip:  76.78 kB\ndist/assets/DashboardPage-DupsBzQp.js       349.90 kB \u2502 gzip: 100.65 kB\n\n\u2713 built in 1.71s\n"
+  }
+]

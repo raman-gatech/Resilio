@@ -1,8 +1,13 @@
-# Leases, heartbeats, fencing, and recovery
+# Leases, heartbeats, ownership checks, and recovery
 
 Worker ownership is time-bounded. A worker ID identifies a process across
 reconnects, while a random lease token identifies one specific claim attempt.
 PostgreSQL remains authoritative for both.
+
+Tokens are random UUIDs, not monotonic fencing counters. Equality, worker
+assignment, expiry, and state checks protect PostgreSQL transitions only. An
+external service does not automatically reject stale effects; handlers need
+idempotent operations or downstream coordination.
 
 ## Claim and renewal
 
@@ -20,11 +25,12 @@ The database requires lease token and expiry to be both present or both null.
 During a handler, the worker renews the task lease before expiry. The worker
 also updates its independent registry heartbeat while polling or executing.
 
-## Fenced writes
+## Ownership-checked writes
 
 Success, failure, and task-heartbeat transactions require all of the following:
 
-- task state is `RUNNING`;
+- the attempt is current and running; cancellation acknowledgments are allowed
+  while the task is `CANCEL_REQUESTED`;
 - assigned worker ID matches;
 - lease token matches;
 - current time is strictly before `lease_expires_at`.
@@ -50,6 +56,10 @@ policy then persists backoff or dead-letters an exhausted task. Once due, the
 retry scheduler emits readiness and the normal scheduler creates a new queue
 event and outbox row. Multiple reapers may run: revalidation under row locks
 ensures one recovery transition.
+
+Exhausting an ordinary task's attempts fails the workflow and invokes the same
+ordinary-work cancellation and compensation path as a terminal explicit failure.
+Compensation tasks can retry while the workflow remains `FAILED`.
 
 Dead workers can reconnect with the same stable UUID. Registration moves the
 worker back to `ONLINE` without resetting completed/failed counters.

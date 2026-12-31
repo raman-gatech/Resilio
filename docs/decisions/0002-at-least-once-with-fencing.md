@@ -6,12 +6,13 @@
 ## Decision
 
 Resilio promises at-least-once task-message delivery. A successful database
-claim creates a time-bounded lease and unique fencing token. Only the current,
+claim creates a time-bounded lease and random UUID lease token. Only the current,
 unexpired token can heartbeat or commit a task result.
 
 ## Consequences
 
 - Duplicate Redis messages are expected and safe.
 - Handler side effects still require downstream idempotency.
-- Stale workers cannot corrupt state after a task is reassigned.
+- Stale workers cannot commit orchestrator state after a task is reassigned.
+- Tokens are not monotonic fencing counters and do not fence external services.
 - We do not claim exactly-once execution.

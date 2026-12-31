@@ -1,0 +1,177 @@
+{
+  "baseline": {
+    "source_revision": "uncommitted",
+    "configuration": {
+      "handler": "noop",
+      "poll_interval_seconds": 0.05,
+      "repeats": 3,
+      "task_count_per_sample": 400,
+      "warmup_tasks": 16,
+      "worker_capacity": 4,
+      "worker_counts": [
+        1,
+        2,
+        4,
+        8,
+        16
+      ],
+      "workflow_shape": "independent_roots"
+    },
+    "total_tasks": 6000,
+    "workers": {
+      "1": {
+        "tasks": 1200,
+        "mean_rate": 89.965,
+        "scheduling_p95_ms": 4093.193
+      },
+      "2": {
+        "tasks": 1200,
+        "mean_rate": 81.098,
+        "scheduling_p95_ms": 4605.293
+      },
+      "4": {
+        "tasks": 1200,
+        "mean_rate": 56.541,
+        "scheduling_p95_ms": 7241.289
+      },
+      "8": {
+        "tasks": 1200,
+        "mean_rate": 49.029,
+        "scheduling_p95_ms": 14428.798
+      },
+      "16": {
+        "tasks": 1200,
+        "mean_rate": 53.847,
+        "scheduling_p95_ms": 8875.132
+      }
+    },
+    "recovery": {
+      "attempt_statuses": [
+        "ABANDONED",
+        "SUCCEEDED"
+      ],
+      "kill_to_success_seconds": 12.192,
+      "lease_expired_to_reclaim_ms": 1747.627,
+      "recovered": true,
+      "workflow_run_id": "f4d09bef-dbf8-4525-b1d2-1be02d9a5357"
+    }
+  },
+  "optimized": {
+    "source_revision": "uncommitted",
+    "configuration": {
+      "handler": "noop",
+      "poll_interval_seconds": 0.05,
+      "repeats": 3,
+      "task_count_per_sample": 400,
+      "warmup_tasks": 16,
+      "worker_capacity": 4,
+      "worker_counts": [
+        1,
+        2,
+        4,
+        8,
+        16
+      ],
+      "workflow_shape": "independent_roots"
+    },
+    "total_tasks": 6000,
+    "workers": {
+      "1": {
+        "tasks": 1200,
+        "mean_rate": 105.045,
+        "scheduling_p95_ms": 572.187
+      },
+      "2": {
+        "tasks": 1200,
+        "mean_rate": 122.417,
+        "scheduling_p95_ms": 459.709
+      },
+      "4": {
+        "tasks": 1200,
+        "mean_rate": 117.483,
+        "scheduling_p95_ms": 364.384
+      },
+      "8": {
+        "tasks": 1200,
+        "mean_rate": 114.098,
+        "scheduling_p95_ms": 501.262
+      },
+      "16": {
+        "tasks": 1200,
+        "mean_rate": 98.267,
+        "scheduling_p95_ms": 359.761
+      }
+    },
+    "recovery": {
+      "attempt_statuses": [
+        "ABANDONED",
+        "SUCCEEDED"
+      ],
+      "kill_to_success_seconds": 11.488,
+      "lease_expired_to_reclaim_ms": 1255.418,
+      "recovered": true,
+      "workflow_run_id": "bcde60ab-cce0-483d-8ea8-7dd18865c86d"
+    }
+  },
+  "final": {
+    "source_revision": "uncommitted",
+    "configuration": {
+      "handler": "noop",
+      "poll_interval_seconds": 0.05,
+      "repeats": 3,
+      "task_count_per_sample": 400,
+      "warmup_tasks": 16,
+      "worker_capacity": 4,
+      "worker_counts": [
+        1,
+        2,
+        4,
+        8,
+        16
+      ],
+      "workflow_shape": "independent_roots"
+    },
+    "total_tasks": 6000,
+    "workers": {
+      "1": {
+        "tasks": 1200,
+        "mean_rate": 120.01,
+        "scheduling_p95_ms": 421.041
+      },
+      "2": {
+        "tasks": 1200,
+        "mean_rate": 116.192,
+        "scheduling_p95_ms": 577.647
+      },
+      "4": {
+        "tasks": 1200,
+        "mean_rate": 114.988,
+        "scheduling_p95_ms": 424.413
+      },
+      "8": {
+        "tasks": 1200,
+        "mean_rate": 97.665,
+        "scheduling_p95_ms": 483.71
+      },
+      "16": {
+        "tasks": 1200,
+        "mean_rate": 90.61,
+        "scheduling_p95_ms": 516.15
+      }
+    },
+    "recovery": {
+      "attempt_statuses": [
+        "ABANDONED",
+        "SUCCEEDED"
+      ],
+      "kill_to_success_seconds": 11.968,
+      "lease_expired_to_reclaim_ms": 1653.469,
+      "recovered": true,
+      "workflow_run_id": "8a70bd61-784f-4864-b4e5-2d6ccb8033d9"
+    }
+  },
+  "comparison": {
+    "throughput_increase_percent": 50.949468544230434,
+    "scheduling_p95_reduction_percent": 90.01781211314893
+  }
+}

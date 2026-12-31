@@ -1,8 +1,9 @@
+// Scripted illustration: token labels stand in for random backend UUIDs.
 const INITIAL_NODES = () => [
-  { id: "ingest", label: "1. ingest", deps: "root", state: "PENDING", worker: "-", fence: 0 },
-  { id: "enrich", label: "2a. enrich", deps: "depends: ingest", state: "PENDING", worker: "-", fence: 0 },
-  { id: "score", label: "2b. score", deps: "depends: ingest", state: "PENDING", worker: "-", fence: 0 },
-  { id: "publish", label: "3. publish", deps: "depends: enrich, score", state: "PENDING", worker: "-", fence: 0 }
+  { id: "ingest", label: "1. ingest", deps: "root", state: "PENDING", worker: "-", token: "" },
+  { id: "enrich", label: "2a. enrich", deps: "depends: ingest", state: "PENDING", worker: "-", token: "" },
+  { id: "score", label: "2b. score", deps: "depends: ingest", state: "PENDING", worker: "-", token: "" },
+  { id: "publish", label: "3. publish", deps: "depends: enrich, score", state: "PENDING", worker: "-", token: "" }
 ];
 
 const sim = {
@@ -77,10 +78,10 @@ function advanceSim() {
   if (ingest.state === "PENDING") {
     ingest.state = "RUNNING";
     ingest.worker = "worker-1";
-    ingest.fence = 1;
-    sim.workers.w1.task = "ingest (fence=1)";
+    ingest.token = "lease-a";
+    sim.workers.w1.task = "ingest (token=lease-a)";
     pushLog("OUTBOX -> Redis XADD stream:tasks id=ingest");
-    pushLog("CLAIM: worker-1 acquired lease on ingest (fence=1)");
+    pushLog("CLAIM: worker-1 acquired lease on ingest (token=lease-a)");
   } else if (ingest.state === "RUNNING") {
     ingest.state = "SUCCEEDED";
     sim.workers.w1.task = "idle";
@@ -90,19 +91,19 @@ function advanceSim() {
   } else if (enrich.state === "QUEUED" && score.state === "QUEUED") {
     enrich.state = "RUNNING";
     enrich.worker = "worker-1";
-    enrich.fence = 1;
+    enrich.token = "lease-b";
     score.state = "RUNNING";
     score.worker = "worker-2";
-    score.fence = 1;
-    sim.workers.w1.task = "enrich (fence=1)";
-    sim.workers.w2.task = "score (fence=1)";
-    pushLog("CLAIM: worker-1 -> enrich (fence=1) | worker-2 -> score (fence=1)");
+    score.token = "lease-c";
+    sim.workers.w1.task = "enrich (token=lease-b)";
+    sim.workers.w2.task = "score (token=lease-c)";
+    pushLog("CLAIM: worker-1 -> enrich (token=lease-b) | worker-2 -> score (token=lease-c)");
   } else if (enrich.state === "ABANDONED") {
     enrich.state = "RUNNING";
     enrich.worker = "worker-2";
-    enrich.fence = 2;
-    sim.workers.w2.task = "enrich (fence=2)";
-    pushLog("LEASE_EXPIRED -> RECLAIM: worker-2 owns enrich (fence=2); stale fence=1 rejected (409)", "ok");
+    enrich.token = "lease-d";
+    sim.workers.w2.task = "enrich (token=lease-d)";
+    pushLog("LEASE_EXPIRED -> RECLAIM: worker-2 owns enrich (token=lease-d); stale token=lease-b rejected (409)", "ok");
   } else if (score.state === "RUNNING") {
     score.state = "SUCCEEDED";
     sim.workers.w2.task = "idle";
@@ -117,13 +118,13 @@ function advanceSim() {
     enrich.state = "SUCCEEDED";
     sim.workers.w2.task = "idle";
     publish.state = "QUEUED";
-    pushLog("TX COMMIT: enrich SUCCEEDED via worker-2 (fence=2, remaining_tasks=1) -> outbox[publish]", "ok");
+    pushLog("TX COMMIT: enrich SUCCEEDED via worker-2 (token=lease-d, remaining_tasks=1) -> outbox[publish]", "ok");
   } else if (publish.state === "QUEUED") {
     publish.state = "RUNNING";
     publish.worker = "worker-2";
-    publish.fence = 1;
-    sim.workers.w2.task = "publish (fence=1)";
-    pushLog("CLAIM: worker-2 acquired lease on publish (fence=1)");
+    publish.token = "lease-e";
+    sim.workers.w2.task = "publish (token=lease-e)";
+    pushLog("CLAIM: worker-2 acquired lease on publish (token=lease-e)");
   } else if (publish.state === "RUNNING") {
     publish.state = "SUCCEEDED";
     sim.workers.w2.task = "idle";
@@ -152,7 +153,7 @@ function injectKill() {
   sim.workers.w1.alive = false;
   sim.workers.w1.task = "TERMINATED (SIGKILL)";
   enrich.state = "ABANDONED";
-  pushLog("FAULT: SIGKILL sent to worker-1 mid-handler on enrich (fence=1)!", "danger");
+  pushLog("FAULT: SIGKILL sent to worker-1 mid-handler on enrich (token=lease-b)!", "danger");
   pushLog("HEARTBEAT TIMEOUT -> attempt 1 marked ABANDONED; awaiting reclaim", "danger");
   render();
 }
@@ -179,7 +180,7 @@ function render() {
       <div class="dag-node state-${n.state}">
         <strong>${n.label}</strong>
         <span class="node-deps">${n.deps}</span>
-        <div class="node-meta">${n.state}${n.fence ? ` · ${n.worker} · fence=${n.fence}` : ""}</div>
+        <div class="node-meta">${n.state}${n.token ? ` · ${n.worker} · token=${n.token}` : ""}</div>
       </div>`
     )
     .join("");

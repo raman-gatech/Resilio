@@ -1,0 +1,1 @@
+Published text-log copies normalize trailing whitespace and blank lines at EOF only. Original command outputs remain in the local audit workspace. JSON results and historical benchmark artifacts are unchanged.

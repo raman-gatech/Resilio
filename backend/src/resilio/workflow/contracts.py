@@ -52,7 +52,9 @@ class DagAnalysisResponse(BaseModel):
 
     task_count: int
     dependency_count: int
-    maximum_parallelism: int
+    maximum_parallelism: int = Field(
+        description="Largest topological level; not a maximum-concurrency estimate"
+    )
     topological_order: list[str]
 
 

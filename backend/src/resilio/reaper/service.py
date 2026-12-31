@@ -227,6 +227,9 @@ class LeaseReaper:
                             workflow_run_id=workflow_run.id,
                             event_type="WORKFLOW_CANCELLED",
                         )
+                    await TaskExecutionService._maybe_finish_compensation(
+                        session, workflow_run=workflow_run
+                    )
                     return True
                 if task_run.attempt_count < task_run.max_attempts:
                     delay = retry_delay_seconds(
@@ -267,19 +270,9 @@ class LeaseReaper:
                             "reason": "lease_expired",
                         },
                     )
-                    if workflow_run.status == WorkflowStatus.RUNNING:
-                        transition_workflow(workflow_run, WorkflowStatus.FAILED)
-                        workflow_run.finished_at = now
-                        await append_execution_event(
-                            session,
-                            workflow_run_id=workflow_run.id,
-                            event_type="WORKFLOW_FAILED",
-                            metadata={"failed_task_key": task_run.task_key},
-                        )
-                        await TaskExecutionService._trigger_saga_compensations(
-                            session,
-                            workflow_run=workflow_run,
-                        )
+                    await TaskExecutionService.fail_workflow(
+                        session, workflow_run=workflow_run, failed_task_run=task_run, now=now
+                    )
                 return True
 
     async def run_forever(

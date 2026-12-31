@@ -270,6 +270,10 @@ class TaskRun(TimestampMixin, Base):
             "(lease_token IS NULL) = (lease_expires_at IS NULL)",
             name="ck_task_runs_lease_pair",
         ),
+        CheckConstraint(
+            "NOT is_compensation OR dynamic_handler IS NOT NULL",
+            name="ck_task_runs_compensation_handler",
+        ),
         Index("ix_task_runs_status_retry", "status", "next_retry_at"),
         Index("ix_task_runs_scheduling", "status", "priority", "created_at"),
         Index("ix_task_runs_workflow", "workflow_run_id"),
@@ -289,6 +293,9 @@ class TaskRun(TimestampMixin, Base):
     )
     task_key: Mapped[str] = mapped_column(String(120), nullable=False)
     dynamic_handler: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    is_compensation: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=text("false")
+    )
     status: Mapped[TaskStatus] = mapped_column(
         Enum(
             TaskStatus,

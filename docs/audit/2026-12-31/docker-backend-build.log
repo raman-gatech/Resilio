@@ -1,0 +1,284 @@
+#0 building with "desktop-linux" instance using docker driver
+
+#1 [internal] load build definition from Dockerfile
+#1 DONE 0.1s
+
+#1 [internal] load build definition from Dockerfile
+#1 transferring dockerfile:
+#1 transferring dockerfile: 428B 0.2s done
+#1 DONE 0.8s
+
+#2 [internal] load metadata for docker.io/library/python:3.12-slim
+#2 DONE 8.3s
+
+#3 [internal] load .dockerignore
+#3 transferring context:
+#3 transferring context: 102B 0.0s done
+#3 DONE 0.5s
+
+#4 [internal] load build context
+#4 DONE 0.0s
+
+#5 [1/7] FROM docker.io/library/python:3.12-slim@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76
+#5 resolve docker.io/library/python:3.12-slim@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76
+#5 resolve docker.io/library/python:3.12-slim@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76 0.6s done
+#5 DONE 0.8s
+
+#5 [1/7] FROM docker.io/library/python:3.12-slim@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76
+#5 ...
+
+#4 [internal] load build context
+#4 transferring context: 886.64kB 1.3s done
+#4 DONE 2.3s
+
+#5 [1/7] FROM docker.io/library/python:3.12-slim@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76
+#5 DONE 3.5s
+
+#5 [1/7] FROM docker.io/library/python:3.12-slim@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76
+#5 sha256:501f41afae583cbe3b87e06271ff6adca2b123179847cdc9acb7c1fe0394ba68 0B / 249B 0.2s
+#5 sha256:501f41afae583cbe3b87e06271ff6adca2b123179847cdc9acb7c1fe0394ba68 249B / 249B 0.3s
+#5 sha256:501f41afae583cbe3b87e06271ff6adca2b123179847cdc9acb7c1fe0394ba68 249B / 249B 0.3s done
+#5 sha256:efb036dbe340fc2d37d28833d6fd22dd8fef26d978be3381347b1e261cded558 0B / 12.06MB 0.2s
+#5 sha256:a4e59beb0fe842d1b1b88c97e2ae7bfe4c595544057343a9a201b851295f5ffb 0B / 1.23MB 0.2s
+#5 sha256:9ecb652be573c707bd41b8b97f2597c2edd52a5ca421b966f5c8fc8a118ba6ed 0B / 30.28MB 0.3s
+#5 sha256:efb036dbe340fc2d37d28833d6fd22dd8fef26d978be3381347b1e261cded558 1.05MB / 12.06MB 0.7s
+#5 sha256:efb036dbe340fc2d37d28833d6fd22dd8fef26d978be3381347b1e261cded558 2.10MB / 12.06MB 0.9s
+#5 sha256:a4e59beb0fe842d1b1b88c97e2ae7bfe4c595544057343a9a201b851295f5ffb 1.23MB / 1.23MB 1.2s
+#5 sha256:efb036dbe340fc2d37d28833d6fd22dd8fef26d978be3381347b1e261cded558 4.19MB / 12.06MB 1.4s
+#5 sha256:9ecb652be573c707bd41b8b97f2597c2edd52a5ca421b966f5c8fc8a118ba6ed 2.10MB / 30.28MB 1.2s
+#5 sha256:a4e59beb0fe842d1b1b88c97e2ae7bfe4c595544057343a9a201b851295f5ffb 1.23MB / 1.23MB 1.3s done
+#5 sha256:efb036dbe340fc2d37d28833d6fd22dd8fef26d978be3381347b1e261cded558 5.24MB / 12.06MB 1.5s
+#5 sha256:efb036dbe340fc2d37d28833d6fd22dd8fef26d978be3381347b1e261cded558 6.29MB / 12.06MB 1.7s
+#5 sha256:9ecb652be573c707bd41b8b97f2597c2edd52a5ca421b966f5c8fc8a118ba6ed 4.19MB / 30.28MB 1.7s
+#5 sha256:efb036dbe340fc2d37d28833d6fd22dd8fef26d978be3381347b1e261cded558 7.34MB / 12.06MB 1.8s
+#5 sha256:efb036dbe340fc2d37d28833d6fd22dd8fef26d978be3381347b1e261cded558 8.39MB / 12.06MB 2.1s
+#5 sha256:9ecb652be573c707bd41b8b97f2597c2edd52a5ca421b966f5c8fc8a118ba6ed 6.29MB / 30.28MB 2.1s
+#5 sha256:efb036dbe340fc2d37d28833d6fd22dd8fef26d978be3381347b1e261cded558 9.44MB / 12.06MB 2.3s
+#5 sha256:efb036dbe340fc2d37d28833d6fd22dd8fef26d978be3381347b1e261cded558 10.49MB / 12.06MB 3.4s
+#5 sha256:efb036dbe340fc2d37d28833d6fd22dd8fef26d978be3381347b1e261cded558 11.53MB / 12.06MB 4.4s
+#5 sha256:9ecb652be573c707bd41b8b97f2597c2edd52a5ca421b966f5c8fc8a118ba6ed 8.39MB / 30.28MB 4.3s
+#5 sha256:efb036dbe340fc2d37d28833d6fd22dd8fef26d978be3381347b1e261cded558 12.06MB / 12.06MB 4.6s done
+#5 sha256:9ecb652be573c707bd41b8b97f2597c2edd52a5ca421b966f5c8fc8a118ba6ed 10.98MB / 30.28MB 4.7s
+#5 sha256:9ecb652be573c707bd41b8b97f2597c2edd52a5ca421b966f5c8fc8a118ba6ed 13.63MB / 30.28MB 4.8s
+#5 sha256:9ecb652be573c707bd41b8b97f2597c2edd52a5ca421b966f5c8fc8a118ba6ed 15.73MB / 30.28MB 5.4s
+#5 sha256:9ecb652be573c707bd41b8b97f2597c2edd52a5ca421b966f5c8fc8a118ba6ed 18.87MB / 30.28MB 5.6s
+#5 sha256:9ecb652be573c707bd41b8b97f2597c2edd52a5ca421b966f5c8fc8a118ba6ed 20.97MB / 30.28MB 5.9s
+#5 sha256:9ecb652be573c707bd41b8b97f2597c2edd52a5ca421b966f5c8fc8a118ba6ed 24.12MB / 30.28MB 6.2s
+#5 sha256:9ecb652be573c707bd41b8b97f2597c2edd52a5ca421b966f5c8fc8a118ba6ed 26.04MB / 30.28MB 6.5s
+#5 sha256:9ecb652be573c707bd41b8b97f2597c2edd52a5ca421b966f5c8fc8a118ba6ed 30.28MB / 30.28MB 7.4s
+#5 DONE 13.5s
+
+#5 [1/7] FROM docker.io/library/python:3.12-slim@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76
+#5 extracting sha256:9ecb652be573c707bd41b8b97f2597c2edd52a5ca421b966f5c8fc8a118ba6ed
+#5 extracting sha256:9ecb652be573c707bd41b8b97f2597c2edd52a5ca421b966f5c8fc8a118ba6ed 12.8s done
+#5 DONE 26.3s
+
+#5 [1/7] FROM docker.io/library/python:3.12-slim@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76
+#5 extracting sha256:a4e59beb0fe842d1b1b88c97e2ae7bfe4c595544057343a9a201b851295f5ffb
+#5 extracting sha256:a4e59beb0fe842d1b1b88c97e2ae7bfe4c595544057343a9a201b851295f5ffb 0.8s done
+#5 DONE 27.1s
+
+#5 [1/7] FROM docker.io/library/python:3.12-slim@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76
+#5 extracting sha256:efb036dbe340fc2d37d28833d6fd22dd8fef26d978be3381347b1e261cded558
+#5 extracting sha256:efb036dbe340fc2d37d28833d6fd22dd8fef26d978be3381347b1e261cded558 5.9s done
+#5 DONE 33.0s
+
+#5 [1/7] FROM docker.io/library/python:3.12-slim@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76
+#5 extracting sha256:501f41afae583cbe3b87e06271ff6adca2b123179847cdc9acb7c1fe0394ba68 0.1s done
+#5 DONE 33.1s
+
+#6 [2/7] WORKDIR /app
+#6 DONE 0.9s
+
+#7 [3/7] COPY pyproject.toml README.md alembic.ini ./
+#7 DONE 0.4s
+
+#8 [4/7] COPY alembic ./alembic
+#8 DONE 0.7s
+
+#9 [5/7] COPY src ./src
+#9 DONE 0.9s
+
+#10 [6/7] RUN python -m pip install --upgrade pip && python -m pip install .
+#10 8.737 Requirement already satisfied: pip in /usr/local/lib/python3.12/site-packages (25.0.1)
+#10 9.592 Collecting pip
+#10 9.906   Downloading pip-26.3.1-py3-none-any.whl.metadata (4.6 kB)
+#10 9.993 Downloading pip-26.3.1-py3-none-any.whl (2.0 MB)
+#10 10.38    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 2.0/2.0 MB 5.3 MB/s eta 0:00:00
+#10 10.48 Installing collected packages: pip
+#10 10.49   Attempting uninstall: pip
+#10 10.49     Found existing installation: pip 25.0.1
+#10 10.88     Uninstalling pip-25.0.1:
+#10 16.09       Successfully uninstalled pip-25.0.1
+#10 20.00 Successfully installed pip-26.3.1
+#10 20.00 WARNING: Running pip as the 'root' user can result in broken permissions and conflicting behaviour with the system package manager, possibly rendering your system unusable. It is recommended to use a virtual environment instead: https://pip.pypa.io/warnings/venv. Use the --root-user-action option if you know what you are doing and want to suppress this warning.
+#10 27.02 Processing ./.
+#10 27.03   Installing build dependencies: started
+#10 33.26   Installing build dependencies: finished with status 'done'
+#10 33.28   Getting requirements to build wheel: started
+#10 35.66   Getting requirements to build wheel: finished with status 'done'
+#10 35.73   Preparing metadata (pyproject.toml): started
+#10 39.17   Preparing metadata (pyproject.toml): finished with status 'done'
+#10 40.46 Collecting alembic<2,>=1.16 (from resilio-orchestrator==0.1.0)
+#10 40.70   Downloading alembic-1.20.1-py3-none-any.whl.metadata (7.3 kB)
+#10 41.82 Collecting asyncpg<1,>=0.30 (from resilio-orchestrator==0.1.0)
+#10 41.91   Downloading asyncpg-0.32.0-cp312-cp312-manylinux_2_28_aarch64.whl.metadata (4.4 kB)
+#10 42.90 Collecting fastapi<1,>=0.116 (from resilio-orchestrator==0.1.0)
+#10 43.01   Downloading fastapi-0.170.9-py3-none-any.whl.metadata (27 kB)
+#10 43.20 Collecting opentelemetry-api<2,>=1.36 (from resilio-orchestrator==0.1.0)
+#10 43.24   Downloading opentelemetry_api-1.46.2-py3-none-any.whl.metadata (1.5 kB)
+#10 43.46 Collecting opentelemetry-exporter-otlp-proto-http<2,>=1.36 (from resilio-orchestrator==0.1.0)
+#10 43.49   Downloading opentelemetry_exporter_otlp_proto_http-1.46.2-py3-none-any.whl.metadata (3.1 kB)
+#10 43.59 Collecting opentelemetry-sdk<2,>=1.36 (from resilio-orchestrator==0.1.0)
+#10 43.65   Downloading opentelemetry_sdk-1.46.2-py3-none-any.whl.metadata (1.7 kB)
+#10 43.72 Collecting prometheus-client<1,>=0.22 (from resilio-orchestrator==0.1.0)
+#10 43.78   Downloading prometheus_client-0.27.0-py3-none-any.whl.metadata (2.0 kB)
+#10 43.85 Collecting pydantic-settings<3,>=2.10 (from resilio-orchestrator==0.1.0)
+#10 43.90   Downloading pydantic_settings-2.16.4-py3-none-any.whl.metadata (4.0 kB)
+#10 44.17 Collecting redis<7,>=6 (from resilio-orchestrator==0.1.0)
+#10 45.81   Downloading redis-6.4.0-py3-none-any.whl.metadata (10 kB)
+#10 50.58 Collecting sqlalchemy<3,>=2.0.40 (from sqlalchemy[asyncio]<3,>=2.0.40->resilio-orchestrator==0.1.0)
+#10 50.65   Downloading sqlalchemy-2.1.10-cp312-cp312-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl.metadata (9.7 kB)
+#10 50.96 Collecting uvicorn<1,>=0.35 (from uvicorn[standard]<1,>=0.35->resilio-orchestrator==0.1.0)
+#10 51.00   Downloading uvicorn-0.58.0-py3-none-any.whl.metadata (6.8 kB)
+#10 51.11 Collecting Mako (from alembic<2,>=1.16->resilio-orchestrator==0.1.0)
+#10 51.26   Downloading mako-1.4.3-py3-none-any.whl.metadata (2.9 kB)
+#10 51.71 Collecting typing-extensions>=4.12 (from alembic<2,>=1.16->resilio-orchestrator==0.1.0)
+#10 51.76   Downloading typing_extensions-4.16.0-py3-none-any.whl.metadata (3.3 kB)
+#10 52.05 Collecting starlette>=1.6.0 (from fastapi<1,>=0.116->resilio-orchestrator==0.1.0)
+#10 52.10   Downloading starlette-1.11.2-py3-none-any.whl.metadata (6.8 kB)
+#10 52.21 Collecting anyio>=4.1.0 (from fastapi<1,>=0.116->resilio-orchestrator==0.1.0)
+#10 52.28   Downloading anyio-4.17.0-py3-none-any.whl.metadata (4.2 kB)
+#10 52.79 Collecting pydantic>=2.9.0 (from fastapi<1,>=0.116->resilio-orchestrator==0.1.0)
+#10 52.92   Downloading pydantic-2.14.4-py3-none-any.whl.metadata (143 kB)
+#10 52.99 Collecting typing-inspection>=0.4.2 (from fastapi<1,>=0.116->resilio-orchestrator==0.1.0)
+#10 53.12   Downloading typing_inspection-0.4.5-py3-none-any.whl.metadata (2.6 kB)
+#10 53.27 Collecting annotated-doc>=0.0.2 (from fastapi<1,>=0.116->resilio-orchestrator==0.1.0)
+#10 53.30   Downloading annotated_doc-0.0.7-py3-none-any.whl.metadata (6.4 kB)
+#10 53.48 Collecting googleapis-common-protos~=1.52 (from opentelemetry-exporter-otlp-proto-http<2,>=1.36->resilio-orchestrator==0.1.0)
+#10 53.57   Downloading googleapis_common_protos-1.76.0-py3-none-any.whl.metadata (8.5 kB)
+#10 53.70 Collecting opentelemetry-exporter-http-transport==0.67b2 (from opentelemetry-exporter-http-transport[requests]==0.67b2->opentelemetry-exporter-otlp-proto-http<2,>=1.36->resilio-orchestrator==0.1.0)
+#10 54.00   Downloading opentelemetry_exporter_http_transport-0.67b2-py3-none-any.whl.metadata (2.9 kB)
+#10 54.44 Collecting opentelemetry-exporter-otlp-common==0.67b2 (from opentelemetry-exporter-otlp-proto-http<2,>=1.36->resilio-orchestrator==0.1.0)
+#10 54.48   Downloading opentelemetry_exporter_otlp_common-0.67b2-py3-none-any.whl.metadata (2.0 kB)
+#10 54.78 Collecting opentelemetry-exporter-otlp-proto-common==1.46.2 (from opentelemetry-exporter-otlp-proto-http<2,>=1.36->resilio-orchestrator==0.1.0)
+#10 54.82   Downloading opentelemetry_exporter_otlp_proto_common-1.46.2-py3-none-any.whl.metadata (1.9 kB)
+#10 54.92 Collecting opentelemetry-proto==1.46.2 (from opentelemetry-exporter-otlp-proto-http<2,>=1.36->resilio-orchestrator==0.1.0)
+#10 54.98   Downloading opentelemetry_proto-1.46.2-py3-none-any.whl.metadata (2.4 kB)
+#10 55.19 Collecting requests~=2.7 (from opentelemetry-exporter-otlp-proto-http<2,>=1.36->resilio-orchestrator==0.1.0)
+#10 55.21   Downloading requests-2.34.2-py3-none-any.whl.metadata (4.8 kB)
+#10 58.32 Collecting protobuf<8.0,>=5.0 (from opentelemetry-proto==1.46.2->opentelemetry-exporter-otlp-proto-http<2,>=1.36->resilio-orchestrator==0.1.0)
+#10 58.36   Downloading protobuf-7.37.1-cp310-abi3-manylinux2014_aarch64.whl.metadata (587 bytes)
+#10 58.62 Collecting opentelemetry-semantic-conventions==0.67b2 (from opentelemetry-sdk<2,>=1.36->resilio-orchestrator==0.1.0)
+#10 58.67   Downloading opentelemetry_semantic_conventions-0.67b2-py3-none-any.whl.metadata (2.5 kB)
+#10 58.72 Collecting python-dotenv>=1.2.2 (from pydantic-settings<3,>=2.10->resilio-orchestrator==0.1.0)
+#10 58.76   Downloading python_dotenv-1.2.5-py3-none-any.whl.metadata (33 kB)
+#10 59.99 Collecting charset_normalizer<4,>=2 (from requests~=2.7->opentelemetry-exporter-otlp-proto-http<2,>=1.36->resilio-orchestrator==0.1.0)
+#10 60.13   Downloading charset_normalizer-3.5.3-cp312-cp312-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl.metadata (43 kB)
+#10 60.29 Collecting idna<4,>=2.5 (from requests~=2.7->opentelemetry-exporter-otlp-proto-http<2,>=1.36->resilio-orchestrator==0.1.0)
+#10 60.38   Downloading idna-3.22-py3-none-any.whl.metadata (7.2 kB)
+#10 60.62 Collecting urllib3<3,>=1.26 (from requests~=2.7->opentelemetry-exporter-otlp-proto-http<2,>=1.36->resilio-orchestrator==0.1.0)
+#10 60.68   Downloading urllib3-2.8.1-py3-none-any.whl.metadata (6.9 kB)
+#10 60.81 Collecting certifi>=2023.5.7 (from requests~=2.7->opentelemetry-exporter-otlp-proto-http<2,>=1.36->resilio-orchestrator==0.1.0)
+#10 60.87   Downloading certifi-2026.11.20-py3-none-any.whl.metadata (2.5 kB)
+#10 61.44 Collecting greenlet>=1 (from sqlalchemy[asyncio]<3,>=2.0.40->resilio-orchestrator==0.1.0)
+#10 61.74   Downloading greenlet-3.5.6-cp312-cp312-manylinux_2_24_aarch64.manylinux_2_28_aarch64.whl.metadata (3.8 kB)
+#10 61.89 Collecting click>=7.0 (from uvicorn<1,>=0.35->uvicorn[standard]<1,>=0.35->resilio-orchestrator==0.1.0)
+#10 62.00   Downloading click-8.5.1-py3-none-any.whl.metadata (2.6 kB)
+#10 62.14 Collecting h11>=0.8 (from uvicorn<1,>=0.35->uvicorn[standard]<1,>=0.35->resilio-orchestrator==0.1.0)
+#10 62.18   Downloading h11-0.16.0-py3-none-any.whl.metadata (8.3 kB)
+#10 62.42 Collecting httptools>=0.8.0 (from uvicorn[standard]<1,>=0.35->resilio-orchestrator==0.1.0)
+#10 62.45   Downloading httptools-0.9.0-cp312-cp312-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl.metadata (3.5 kB)
+#10 62.68 Collecting pyyaml>=5.1 (from uvicorn[standard]<1,>=0.35->resilio-orchestrator==0.1.0)
+#10 62.71   Downloading pyyaml-6.0.5-cp312-cp312-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl.metadata (2.3 kB)
+#10 63.05 Collecting uvloop>=0.15.1 (from uvicorn[standard]<1,>=0.35->resilio-orchestrator==0.1.0)
+#10 63.21   Downloading uvloop-0.24.0-cp312-cp312-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl.metadata (4.9 kB)
+#10 63.79 Collecting watchfiles>=0.20 (from uvicorn[standard]<1,>=0.35->resilio-orchestrator==0.1.0)
+#10 63.89   Downloading watchfiles-1.3.0-cp310-abi3-manylinux_2_17_aarch64.manylinux2014_aarch64.whl.metadata (4.9 kB)
+#10 64.95 Collecting websockets>=13.0 (from uvicorn[standard]<1,>=0.35->resilio-orchestrator==0.1.0)
+#10 65.00   Downloading websockets-17.4-cp312-cp312-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl.metadata (6.3 kB)
+#10 65.09 Collecting annotated-types>=0.6.0 (from pydantic>=2.9.0->fastapi<1,>=0.116->resilio-orchestrator==0.1.0)
+#10 65.12   Downloading annotated_types-0.9.0-py3-none-any.whl.metadata (15 kB)
+#10 71.97 Collecting pydantic-core==2.50.5 (from pydantic>=2.9.0->fastapi<1,>=0.116->resilio-orchestrator==0.1.0)
+#10 72.07   Downloading pydantic_core-2.50.5-cp312-cp312-manylinux2014_aarch64.manylinux_2_17_aarch64.whl.metadata (6.6 kB)
+#10 73.96 Collecting MarkupSafe>=2.0 (from Mako->alembic<2,>=1.16->resilio-orchestrator==0.1.0)
+#10 74.39   Downloading markupsafe-3.0.4-cp312-cp312-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl.metadata (2.7 kB)
+#10 74.54 Downloading alembic-1.20.1-py3-none-any.whl (270 kB)
+#10 74.62 Downloading asyncpg-0.32.0-cp312-cp312-manylinux_2_28_aarch64.whl (3.7 MB)
+#10 75.66    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 3.7/3.7 MB 4.5 MB/s  0:00:00
+#10 75.80 Downloading fastapi-0.170.9-py3-none-any.whl (171 kB)
+#10 75.85 Downloading opentelemetry_api-1.46.2-py3-none-any.whl (66 kB)
+#10 76.01 Downloading opentelemetry_exporter_otlp_proto_http-1.46.2-py3-none-any.whl (22 kB)
+#10 76.06 Downloading opentelemetry_exporter_http_transport-0.67b2-py3-none-any.whl (14 kB)
+#10 76.11 Downloading opentelemetry_exporter_otlp_common-0.67b2-py3-none-any.whl (12 kB)
+#10 76.16 Downloading opentelemetry_exporter_otlp_proto_common-1.46.2-py3-none-any.whl (15 kB)
+#10 76.19 Downloading opentelemetry_proto-1.46.2-py3-none-any.whl (72 kB)
+#10 76.34 Downloading googleapis_common_protos-1.76.0-py3-none-any.whl (307 kB)
+#10 76.58 Downloading opentelemetry_sdk-1.46.2-py3-none-any.whl (143 kB)
+#10 76.71 Downloading opentelemetry_semantic_conventions-0.67b2-py3-none-any.whl (223 kB)
+#10 76.83 Downloading prometheus_client-0.27.0-py3-none-any.whl (68 kB)
+#10 76.89 Downloading protobuf-7.37.1-cp310-abi3-manylinux2014_aarch64.whl (359 kB)
+#10 77.13 Downloading pydantic_settings-2.16.4-py3-none-any.whl (85 kB)
+#10 77.27 Downloading redis-6.4.0-py3-none-any.whl (279 kB)
+#10 77.41 Downloading requests-2.34.2-py3-none-any.whl (73 kB)
+#10 77.48 Downloading charset_normalizer-3.5.3-cp312-cp312-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl (239 kB)
+#10 77.61 Downloading idna-3.22-py3-none-any.whl (70 kB)
+#10 77.65 Downloading sqlalchemy-2.1.10-cp312-cp312-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl (4.7 MB)
+#10 78.76    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 4.7/4.7 MB 4.7 MB/s  0:00:01
+#10 79.09 Downloading urllib3-2.8.1-py3-none-any.whl (137 kB)
+#10 79.17 Downloading uvicorn-0.58.0-py3-none-any.whl (89 kB)
+#10 79.27 Downloading annotated_doc-0.0.7-py3-none-any.whl (5.3 kB)
+#10 79.30 Downloading anyio-4.17.0-py3-none-any.whl (134 kB)
+#10 79.42 Downloading certifi-2026.11.20-py3-none-any.whl (127 kB)
+#10 79.48 Downloading click-8.5.1-py3-none-any.whl (126 kB)
+#10 79.54 Downloading greenlet-3.5.6-cp312-cp312-manylinux_2_24_aarch64.manylinux_2_28_aarch64.whl (611 kB)
+#10 79.67    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 611.7/611.7 kB 5.8 MB/s  0:00:00
+#10 79.72 Downloading h11-0.16.0-py3-none-any.whl (37 kB)
+#10 79.77 Downloading httptools-0.9.0-cp312-cp312-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl (549 kB)
+#10 79.86    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 549.2/549.2 kB 7.3 MB/s  0:00:00
+#10 79.99 Downloading pydantic-2.14.4-py3-none-any.whl (494 kB)
+#10 80.09 Downloading pydantic_core-2.50.5-cp312-cp312-manylinux2014_aarch64.manylinux_2_17_aarch64.whl (2.1 MB)
+#10 80.58    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 2.1/2.1 MB 4.5 MB/s  0:00:00
+#10 80.61 Downloading annotated_types-0.9.0-py3-none-any.whl (13 kB)
+#10 80.64 Downloading python_dotenv-1.2.5-py3-none-any.whl (25 kB)
+#10 80.74 Downloading pyyaml-6.0.5-cp312-cp312-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl (815 kB)
+#10 80.83    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 815.1/815.1 kB 7.6 MB/s  0:00:00
+#10 80.88 Downloading starlette-1.11.2-py3-none-any.whl (81 kB)
+#10 80.95 Downloading typing_extensions-4.16.0-py3-none-any.whl (45 kB)
+#10 80.98 Downloading typing_inspection-0.4.5-py3-none-any.whl (14 kB)
+#10 81.04 Downloading uvloop-0.24.0-cp312-cp312-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl (4.4 MB)
+#10 81.85    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 4.4/4.4 MB 5.8 MB/s  0:00:00
+#10 81.88 Downloading watchfiles-1.3.0-cp310-abi3-manylinux_2_17_aarch64.manylinux2014_aarch64.whl (454 kB)
+#10 82.00 Downloading websockets-17.4-cp312-cp312-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl (227 kB)
+#10 82.07 Downloading mako-1.4.3-py3-none-any.whl (80 kB)
+#10 82.11 Downloading markupsafe-3.0.4-cp312-cp312-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl (24 kB)
+#10 83.98 Building wheels for collected packages: resilio-orchestrator
+#10 84.10   Building wheel for resilio-orchestrator (pyproject.toml): started
+#10 86.09   Building wheel for resilio-orchestrator (pyproject.toml): finished with status 'done'
+#10 86.11   Created wheel for resilio-orchestrator: filename=resilio_orchestrator-0.1.0-py3-none-any.whl size=92319 sha256=90a76b009c985d62370d9d26f6c7d5cb81d0e988e907959539bcf988a758ecd0
+#10 86.11   Stored in directory: /tmp/pip-ephem-wheel-cache-lp280_te/wheels/54/1b/b7/aa63e25c8f14f4f2ae7b04e6097bdecb770e455c5c1ee0a600
+#10 86.14 Successfully built resilio-orchestrator
+#10 87.07 Installing collected packages: websockets, uvloop, urllib3, typing-extensions, redis, pyyaml, python-dotenv, protobuf, prometheus-client, MarkupSafe, idna, httptools, h11, greenlet, click, charset_normalizer, certifi, asyncpg, annotated-types, annotated-doc, uvicorn, typing-inspection, sqlalchemy, requests, pydantic-core, opentelemetry-proto, opentelemetry-api, Mako, googleapis-common-protos, anyio, watchfiles, starlette, pydantic, opentelemetry-semantic-conventions, opentelemetry-exporter-otlp-proto-common, opentelemetry-exporter-http-transport, alembic, pydantic-settings, opentelemetry-sdk, fastapi, opentelemetry-exporter-otlp-common, opentelemetry-exporter-otlp-proto-http, resilio-orchestrator
+#10 110.7
+#10 110.7 Successfully installed Mako-1.4.3 MarkupSafe-3.0.4 alembic-1.20.1 annotated-doc-0.0.7 annotated-types-0.9.0 anyio-4.17.0 asyncpg-0.32.0 certifi-2026.11.20 charset_normalizer-3.5.3 click-8.5.1 fastapi-0.170.9 googleapis-common-protos-1.76.0 greenlet-3.5.6 h11-0.16.0 httptools-0.9.0 idna-3.22 opentelemetry-api-1.46.2 opentelemetry-exporter-http-transport-0.67b2 opentelemetry-exporter-otlp-common-0.67b2 opentelemetry-exporter-otlp-proto-common-1.46.2 opentelemetry-exporter-otlp-proto-http-1.46.2 opentelemetry-proto-1.46.2 opentelemetry-sdk-1.46.2 opentelemetry-semantic-conventions-0.67b2 prometheus-client-0.27.0 protobuf-7.37.1 pydantic-2.14.4 pydantic-core-2.50.5 pydantic-settings-2.16.4 python-dotenv-1.2.5 pyyaml-6.0.5 redis-6.4.0 requests-2.34.2 resilio-orchestrator-0.1.0 sqlalchemy-2.1.10 starlette-1.11.2 typing-extensions-4.16.0 typing-inspection-0.4.5 urllib3-2.8.1 uvicorn-0.58.0 uvloop-0.24.0 watchfiles-1.3.0 websockets-17.4
+#10 110.7 WARNING: Running pip as the 'root' user can result in broken permissions and conflicting behaviour with the system package manager, possibly rendering your system unusable. It is recommended to use a virtual environment instead: https://pip.pypa.io/warnings/venv. Use the --root-user-action option if you know what you are doing and want to suppress this warning.
+#10 DONE 118.4s
+
+#11 [7/7] RUN useradd --create-home --uid 10001 resilio
+#11 DONE 4.2s
+
+#12 exporting to image
+#12 exporting layers
+#12 exporting layers 17.3s done
+#12 exporting manifest sha256:610c44c5b68a7f22d36f7a395ebc3048d0b6cd52475e36da4c896fbaa0a3c4c6 0.1s done
+#12 exporting config sha256:ed3f7b60125cabd9515e2b58bbe41dc0cef6a5871ae5ce68241bf38196dcb06f 0.0s done
+#12 exporting attestation manifest sha256:735949dcbd202f050eaa5dc074d0a25be9f18a1a876101b0c80ed36796e656c6
+#12 exporting attestation manifest sha256:735949dcbd202f050eaa5dc074d0a25be9f18a1a876101b0c80ed36796e656c6 0.1s done
+#12 exporting manifest list sha256:00c13b8a95a428885323e3ec42411b7f5d6b95c8c2172e1d7417a9ab7a41efee 0.0s done
+#12 naming to docker.io/library/resilio-audit-backend:20261231
+#12 naming to docker.io/library/resilio-audit-backend:20261231 0.0s done
+#12 unpacking to docker.io/library/resilio-audit-backend:20261231
+#12 unpacking to docker.io/library/resilio-audit-backend:20261231 3.3s done
+#12 DONE 21.1s
+
+View build details: docker-desktop://dashboard/build/desktop-linux/desktop-linux/oerbf6o407lqwkkga8i4ox1h8
