@@ -1,0 +1,49 @@
+[
+  {
+    "command": [
+      "docker",
+      "compose",
+      "config",
+      "--quiet"
+    ],
+    "exit_code": 0,
+    "output": ""
+  },
+  {
+    "command": [
+      "docker",
+      "compose",
+      "-f",
+      "compose.yaml",
+      "-f",
+      "reliability/compose.yaml",
+      "config",
+      "--quiet"
+    ],
+    "exit_code": 0,
+    "output": ""
+  },
+  {
+    "command": [
+      "docker",
+      "compose",
+      "-f",
+      "compose.yaml",
+      "-f",
+      "benchmarks/compose.yaml",
+      "config",
+      "--quiet"
+    ],
+    "exit_code": 0,
+    "output": ""
+  },
+  {
+    "command": [
+      "node",
+      "--check",
+      "site/app.js"
+    ],
+    "exit_code": 0,
+    "output": ""
+  }
+]

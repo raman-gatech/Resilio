@@ -1,4 +1,4 @@
-"""Deterministic O(V + E) workflow DAG validation."""
+"""Deterministic DAG validation: O(E + V log V) time, O(V + E) space for valid DAGs."""
 
 from collections import Counter, deque
 from dataclasses import dataclass
@@ -15,7 +15,7 @@ class DagTask:
 
 @dataclass(frozen=True)
 class DagAnalysis:
-    """Useful graph properties calculated during validation."""
+    """Graph properties; maximum_parallelism is the largest Kahn level, not concurrency."""
 
     task_count: int
     dependency_count: int
@@ -101,11 +101,12 @@ def validate_dag(tasks: list[DagTask]) -> DagAnalysis:
             ready.extend(sorted(newly_ready))
 
     if len(topological_order) != len(tasks):
-        cyclic_tasks = sorted(key for key, degree in indegree.items() if degree > 0)
+        unresolved_tasks = sorted(key for key, degree in indegree.items() if degree > 0)
         raise DagValidationError(
             "cyclic_workflow",
-            "Workflow dependencies must form an acyclic graph",
-            {"task_ids": cyclic_tasks},
+            "Workflow dependencies must form an acyclic graph; task_ids includes "
+            "cycle members and tasks blocked downstream of cycles",
+            {"task_ids": unresolved_tasks},
         )
 
     return DagAnalysis(

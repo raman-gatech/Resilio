@@ -27,13 +27,14 @@ workflow dispatch and uploads its reports as artifacts.
 | Redis Streams delivery | Real Redis consumer-group integration tests |
 | Transactional outbox | Redis outage, dispatcher restart, and post-publish crash replay |
 | Worker capacity and duplicate delivery | Concurrent claim and duplicate-message tests |
-| Leases and fencing | Expiry-boundary, stale completion, and reassignment races |
+| Leases and stale-owner rejection | Expiry-boundary, stale completion, and reassignment races |
 | Retries, deadlines, and dead letters | Deterministic backoff, exhaustion, timeout, and late-result tests |
 | Cancellation and idempotency | Completion/cancellation and duplicate-submission races |
-| Tenant isolation and backpressure | Fairness, quota, priority-aging, and saturation tests |
+| Tenant quotas and backpressure | Fairness, quota, priority-aging, and saturation tests |
 | Public and internal authentication | Credential isolation and header/query verification tests |
 | Live event streaming (`WS /v1/events`) | Ordered durable sequence and WebSocket contract tests |
-| Cron schedules, dynamic fan-out, sagas, container handler | Unit and integration tests (`test_cron.py`, `test_workflow_api.py`) |
+| Cron, fan-out, and compensation | Unit and real PostgreSQL integration, including `test_saga_failure_isolation.py` |
+| Container handler | Mocked subprocess unit tests; not a live Docker-in-Docker validation |
 | Metrics, logs, and traces | Metric delta, redaction, schema, and trace-continuity tests |
 | Operations console | Vitest component tests and Playwright user journeys |
 | Crash recovery | Live scheduler, dispatcher, worker, Redis, and network fault scenarios |
@@ -51,7 +52,14 @@ workflow dispatch and uploads its reports as artifacts.
 - A reassigned task rejects writes from the previous worker's fencing token.
 - Concurrent identical idempotent submissions create one workflow run.
 
-The latest reference run passed 75 backend unit/property tests, 55 integration
-tests, seven frontend component tests, six browser journeys, and all seven live
-failure scenarios. Exact benchmark methodology and machine-specific results are
-documented in [`performance.md`](performance.md).
+The December 31 local audit passed 92 backend unit/property tests, 77 integration
+tests against isolated Docker PostgreSQL/Redis, seven frontend component tests,
+and six desktop/mobile browser cases. Ruff, strict mypy, frontend lint/types/build,
+Alembic schema drift, and Compose configuration checks passed.
+
+The separate historical campaign passed seven live process/network failure
+scenarios. That campaign and the performance matrix were not rerun by this audit.
+Browser cases stub the API and verify UI behavior; they are not full-stack browser
+tests. Exact commands, evidence, and remaining checks are in
+[`RESILIO_AUDIT_REPORT.md`](../RESILIO_AUDIT_REPORT.md). Benchmark methodology and
+machine-specific results are in [`performance.md`](performance.md).

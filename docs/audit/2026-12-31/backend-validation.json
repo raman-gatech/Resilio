@@ -1,0 +1,42 @@
+[
+  {
+    "command": [
+      "ruff",
+      "format",
+      "--check",
+      "."
+    ],
+    "exit_code": 0,
+    "output": "99 files already formatted\n"
+  },
+  {
+    "command": [
+      "ruff",
+      "check",
+      "."
+    ],
+    "exit_code": 0,
+    "output": "All checks passed!\n"
+  },
+  {
+    "command": [
+      "mypy",
+      "src",
+      "tests"
+    ],
+    "exit_code": 0,
+    "output": "Success: no issues found in 85 source files\n"
+  },
+  {
+    "command": [
+      "python",
+      "-m",
+      "pytest",
+      "-q",
+      "tests",
+      "--tb=short"
+    ],
+    "exit_code": 0,
+    "output": "........................................................................ [ 42%]\n........................................................................ [ 85%]\n.........................                                                [100%]\n=============================== warnings summary ===============================\n../../../venvs/resilio/lib/python3.12/site-packages/fastapi/testclient.py:1\n  /Users/ramanathanswaminathan/Library/Application Support/CodexPortfolioAudit/2026-12-31/venvs/resilio/lib/python3.12/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.\n    from starlette.testclient import TestClient as TestClient  # noqa\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n169 passed, 1 warning in 223.24s (0:03:43)\n"
+  }
+]

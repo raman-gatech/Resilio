@@ -5,7 +5,7 @@ from collections.abc import Callable
 from datetime import UTC, datetime
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import and_, or_, select
 
 from resilio.db.models import TaskRun, TaskStatus, WorkflowRun, WorkflowStatus
 from resilio.db.session import Database
@@ -36,19 +36,52 @@ class RetryScheduler:
         now = self._now()
         async with self._database.session() as session:
             async with session.begin():
+                eligible = or_(
+                    and_(
+                        WorkflowRun.status == WorkflowStatus.RUNNING,
+                        TaskRun.is_compensation.is_(False),
+                    ),
+                    and_(
+                        WorkflowRun.status == WorkflowStatus.FAILED,
+                        TaskRun.is_compensation.is_(True),
+                    ),
+                )
+                candidates = (
+                    await session.execute(
+                        select(TaskRun.id, TaskRun.workflow_run_id)
+                        .join(WorkflowRun, WorkflowRun.id == TaskRun.workflow_run_id)
+                        .where(
+                            TaskRun.status == TaskStatus.RETRY_WAIT,
+                            TaskRun.next_retry_at <= now,
+                            eligible,
+                        )
+                        .order_by(TaskRun.next_retry_at, TaskRun.id)
+                        .limit(self._batch_size)
+                    )
+                ).all()
+                if not candidates:
+                    return []
+                # All event-producing paths lock workflow before task. Recheck
+                # eligibility after these locks, since failure can race a retry.
+                workflow_ids = {candidate.workflow_run_id for candidate in candidates}
+                await session.scalars(
+                    select(WorkflowRun)
+                    .where(WorkflowRun.id.in_(workflow_ids))
+                    .order_by(WorkflowRun.id)
+                    .with_for_update()
+                )
                 task_runs = list(
                     (
                         await session.scalars(
                             select(TaskRun)
                             .join(WorkflowRun, WorkflowRun.id == TaskRun.workflow_run_id)
                             .where(
+                                TaskRun.id.in_([candidate.id for candidate in candidates]),
                                 TaskRun.status == TaskStatus.RETRY_WAIT,
-                                TaskRun.next_retry_at.is_not(None),
                                 TaskRun.next_retry_at <= now,
-                                WorkflowRun.status == WorkflowStatus.RUNNING,
+                                eligible,
                             )
                             .order_by(TaskRun.next_retry_at, TaskRun.id)
-                            .limit(self._batch_size)
                             .with_for_update(skip_locked=True, of=TaskRun)
                         )
                     ).all()

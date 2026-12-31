@@ -7,23 +7,39 @@
 Resilio is a fault-tolerant distributed workflow orchestration and execution
 platform. It accepts versioned DAG workflow definitions, persists all
 authoritative state in PostgreSQL, dispatches work through Redis Streams,
-streams live state over WebSockets, and recovers tasks deterministically when
+streams live state over WebSockets, and recovers eligible tasks through persisted retries when
 workers or control-plane processes fail.
 
 - **Interactive Showcase & Benchmarks:** [raman-gatech.github.io/Resilio](https://raman-gatech.github.io/Resilio/)
 - **Deployment Stacks:** Docker Compose ([`compose.yaml`](compose.yaml)), Kubernetes Helm ([`deploy/helm/resilio`](deploy/helm/resilio)), AWS EC2/ECS Terraform ([`deploy/aws`](deploy/aws))
 
+## Follow one task
+
+The scheduler commits `QUEUED` state and an outbox row together in PostgreSQL.
+The dispatcher publishes the outbox event to Redis Streams. A worker must then
+claim the task in PostgreSQL before invoking its handler. Redis delivers work;
+PostgreSQL decides current ownership. If publication repeats after a crash,
+state and lease checks reject duplicate claims and stale results.
+
+See the [core walkthrough and failure limits](docs/interview-guide.md) before
+the optional workflow and deployment features.
+
 ## Measured Performance & Reliability
 
-All numbers below come directly from checked-in benchmarks (`make benchmark`, 6,000 measured tasks across 1–16 workers) and the live Toxiproxy/`SIGKILL` reliability campaign (`make reliability`):
+The results below are historical local Docker measurements, not a current
+capacity guarantee. The baseline and optimized campaigns each measured 6,000
+independent `noop` tasks across five worker counts; their two-worker subsets
+each contain 1,200 tasks. The final instrumented campaign is a separate run.
+The comparison bundles batching, lock-order, quota-counting, and event-allocation
+changes; it does not isolate one optimization. See [`docs/performance.md`](docs/performance.md).
 
 | Metric | Measured Result | Source |
 |---|---|---|
-| **Batch-locking scheduler gain (2 workers)** | **+50.95% throughput** (`81.1 → 122.4 tasks/s`) | [`docs/performance.md`](docs/performance.md) |
+| **Combined scheduler changes (2 workers)** | **+50.95% throughput** (`81.1 → 122.4 tasks/s`) | [`docs/performance.md`](docs/performance.md) |
 | **Scheduling p95 reduction (2 workers)** | **−90.02%** (`4,605.3 ms → 459.7 ms`) | [`docs/performance.md`](docs/performance.md) |
 | **Worker `SIGKILL` recovery** | **`11.97 s`** kill-to-success, **`1.65 s`** expiry-to-reclaim (`ABANDONED → SUCCEEDED`) | [`benchmarks/results/final-20260823.md`](benchmarks/results/final-20260823.md) |
 | **Live failure-injection matrix** | **7 / 7 scenarios passed** (scheduler/dispatcher/worker `SIGKILL`, duplicate `XADD`, 750ms Redis latency, Redis outage, DB contention) | [`docs/reliability.md`](docs/reliability.md) |
-| **Automated verification suite** | **75 unit/property + 55 PG/Redis integration + 7 Vitest + 6 Playwright E2E** | [`docs/verification.md`](docs/verification.md) |
+| **Automated verification** | Unit/property, real PostgreSQL/Redis integration, Vitest, and desktop/mobile Playwright checks | [`docs/verification.md`](docs/verification.md) |
 
 ![Resilio throughput across 1 to 16 workers](benchmarks/results/final-20260823-throughput.svg)
 ![Resilio worker SIGKILL crash recovery timeline](benchmarks/results/final-20260823-recovery.svg)
@@ -40,7 +56,7 @@ Redis delivery, worker claims, capacity, and failure handling are in
 [`docs/workers.md`](docs/workers.md).
 Crash-safe dispatch and replay semantics are in
 [`docs/outbox.md`](docs/outbox.md).
-Task leases, heartbeats, fencing, and recovery are in
+Task leases, heartbeats, stale-owner rejection, and recovery are in
 [`docs/leases.md`](docs/leases.md).
 Retry classification, backoff, timeouts, and dead-letter behavior are in
 [`docs/retries.md`](docs/retries.md).
@@ -62,7 +78,7 @@ documented in [`docs/performance.md`](docs/performance.md).
 - Redis Streams as the task-delivery mechanism
 - React, TypeScript, React Flow, Recharts, and Tailwind CSS
 - Prometheus, Grafana, OpenTelemetry, and structured JSON logging
-- pytest, Hypothesis, Testcontainers, Vitest, and Playwright
+- pytest, Hypothesis, Docker-backed integration tests, Vitest, and Playwright
 - Docker Compose for the reproducible local environment
 
 ## Core guarantees
@@ -71,14 +87,18 @@ documented in [`docs/performance.md`](docs/performance.md).
 - Dependency-safe DAG scheduling
 - At-least-once delivery with idempotent claims
 - Transactional outbox protection against database/queue dual writes
-- Time-bounded worker ownership through leases and fencing tokens
+- Time-bounded database ownership through leases and random UUID lease tokens
 - Automatic recovery after worker, scheduler, and dispatcher failure
 - Persisted retries with exponential backoff, jitter, and dead-letter handling
 - Deterministic cancellation, tenant quotas, priorities, and backpressure
 - Correlated metrics, traces, and structured logs across durable queue hops
 
-Performance and reliability claims will only be published when they can be
-reproduced using checked-in test and benchmark commands.
+Lease tokens are equality-checked ownership identifiers, not monotonically
+increasing fencing counters. Stale owners cannot commit orchestrator state;
+external effects require handler-specific idempotency. The core walkthrough and
+optional-feature limits are in [`docs/interview-guide.md`](docs/interview-guide.md).
+Historical benchmark artifacts remain unchanged; the local audit records current
+verification separately in [`RESILIO_AUDIT_REPORT.md`](RESILIO_AUDIT_REPORT.md).
 
 ## Local development
 

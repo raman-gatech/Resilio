@@ -89,8 +89,8 @@ class Scheduler:
                 JOIN tenant_quotas AS tq ON tq.tenant_id = wr.tenant_id
                 WHERE tr.status = 'READY'
                   AND (
-                      wr.status = 'RUNNING'
-                      OR (wr.status = 'FAILED' AND tr.dynamic_handler IS NOT NULL)
+                      (wr.status = 'RUNNING' AND NOT tr.is_compensation)
+                      OR (wr.status = 'FAILED' AND tr.is_compensation)
                   )
             )
             SELECT id
@@ -168,8 +168,14 @@ class Scheduler:
                         )
                     ).all()
                     if (
-                        workflows[task_run.workflow_run_id].status == WorkflowStatus.RUNNING
-                        or task_run.dynamic_handler is not None
+                        (
+                            workflows[task_run.workflow_run_id].status == WorkflowStatus.RUNNING
+                            and not task_run.is_compensation
+                        )
+                        or (
+                            workflows[task_run.workflow_run_id].status == WorkflowStatus.FAILED
+                            and task_run.is_compensation
+                        )
                     )
                 }
                 tenant_ids = sorted(

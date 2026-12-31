@@ -1,0 +1,37 @@
+[WebServer] (node:3040) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+
+
+Running 6 tests using 6 workers
+
+(node:3046) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+
+(node:3041) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+
+[1/6] [mobile] › e2e/console.spec.ts:49:1 › mobile navigation and create form remain within the viewport
+(node:3042) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+
+(node:3045) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+
+(node:3043) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+
+[2/6] [chromium] › e2e/console.spec.ts:42:1 › worker detail exposes assigned workflow
+[3/6] [chromium] › e2e/console.spec.ts:49:1 › mobile navigation and create form remain within the viewport
+(node:3044) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+
+[4/6] [mobile] › e2e/console.spec.ts:32:1 › operator moves from overview to a task attempt
+[5/6] [chromium] › e2e/console.spec.ts:32:1 › operator moves from overview to a task attempt
+[6/6] [mobile] › e2e/console.spec.ts:42:1 › worker detail exposes assigned workflow
+  6 passed (13.8s)

@@ -1,0 +1,10 @@
+[
+  {
+    "name": "resilio-audit-postgres-8927fd",
+    "removed": true
+  },
+  {
+    "name": "resilio-audit-redis-8927fd",
+    "removed": true
+  }
+]

@@ -1,0 +1,9 @@
+{
+  "exit_code": 0,
+  "command": [
+    "/Users/ramanathanswaminathan/Library/Application Support/CodexPortfolioAudit/2026-12-31/venvs/resilio/bin/python",
+    "-c",
+    "from alembic import command; from tests.integration.conftest import migration_config, integration_database_url; command.check(migration_config(integration_database_url()))"
+  ],
+  "output": "INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.\nINFO  [alembic.runtime.migration] Will assume transactional DDL.\nINFO  [alembic.runtime.plugins] setting up autogenerate plugin alembic.autogenerate.schemas\nINFO  [alembic.runtime.plugins] setting up autogenerate plugin alembic.autogenerate.tables\nINFO  [alembic.runtime.plugins] setting up autogenerate plugin alembic.autogenerate.types\nINFO  [alembic.runtime.plugins] setting up autogenerate plugin alembic.autogenerate.constraints\nINFO  [alembic.runtime.plugins] setting up autogenerate plugin alembic.autogenerate.defaults\nINFO  [alembic.runtime.plugins] setting up autogenerate plugin alembic.autogenerate.comments\nNo new upgrade operations detected.\n"
+}

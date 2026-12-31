@@ -70,3 +70,19 @@ def test_generated_dags_never_schedule_a_child_before_a_parent(tasks: list[DagTa
     for task in tasks:
         for dependency in task.dependencies:
             assert positions[dependency] < positions[task.key]
+
+
+def test_level_width_is_not_the_maximum_possible_concurrency() -> None:
+    analysis = validate_dag(
+        [DagTask("a", ()), DagTask("b", ()), DagTask("c", ("a",)), DagTask("d", ("a",))]
+    )
+    # If b is slow, b/c/d may overlap after a finishes. The legacy API field
+    # reports the largest Kahn level, not DAG width or actual worker concurrency.
+    assert analysis.maximum_parallelism == 2
+
+
+def test_cycle_details_include_tasks_blocked_downstream_of_a_cycle() -> None:
+    with pytest.raises(DagValidationError) as error:
+        validate_dag([DagTask("a", ("b",)), DagTask("b", ("a",)), DagTask("c", ("b",))])
+    assert error.value.code == "cyclic_workflow"
+    assert error.value.details == {"task_ids": ["a", "b", "c"]}

@@ -1,0 +1,15 @@
+{
+  "benchmarks/results/baseline-20260823.csv": "6ad7cc981f83a1f967a075f9700ac9419c5da2d529638c961071c615dc884ec1",
+  "benchmarks/results/baseline-20260823.json": "337ec9cf66b6a4ccc929128fc20ad6a29e390a0c50a2f6184fd321a434e5947f",
+  "benchmarks/results/baseline-20260823.md": "0dcfbd1975d1a5eae01b166c5d22a8c2dedda3b8110c33f7ec5a6db571fd0bc0",
+  "benchmarks/results/final-20260823-latency.svg": "e2fcad4c4d4e998bd14ace3b69bae90f5ae2b6eca2b9aff83cd2d51b2f3320e1",
+  "benchmarks/results/final-20260823-queue-depth.svg": "79ee2912d750e6a97fcbd57695b4da8159c77ec9e0ce0e6a597e25632280fd3b",
+  "benchmarks/results/final-20260823-recovery.svg": "e88c9136e193fc93fc3fc2c43d1a2a588c243b83240be597cf134ed180979032",
+  "benchmarks/results/final-20260823-throughput.svg": "bf38517522cfb3f2c449d07f8cd441044c8c8d4d80c5cf633d9dcce8bac2de2a",
+  "benchmarks/results/final-20260823.csv": "90be643d8235d6e0204ffb8813452747c5fcc3bfbf7ca972a5bf037abdaa30bd",
+  "benchmarks/results/final-20260823.json": "83492818ac83ad2b02f50173b207437ef03450dfd04b01bbbcf91b680dc04033",
+  "benchmarks/results/final-20260823.md": "3261ca38c45be7c8990f85cfd467daf80ff8896da8a93eeb15539e2ddfad03b6",
+  "benchmarks/results/optimized-20260823.csv": "fb0f9b4104b85cbca8fbba9dbdf0ed2912affdd0813710ee8637fc12acc1e58b",
+  "benchmarks/results/optimized-20260823.json": "3ebcc2f5e1cb9e60e203e22fa70644e118604d6349a55efac2a06143ba83d216",
+  "benchmarks/results/optimized-20260823.md": "f72aa7f9f42602d30dc7b1461489294ae2da19ff93f42485cbdcf63bf07f4f70"
+}

@@ -73,27 +73,28 @@ lock workflow, task, and quota rows in deterministic order, calculate tenant
 queue counts once, allocate event sequences from the locked workflow rows, and
 commit the bounded candidate batch once.
 
-With otherwise identical pre/post instrumentation, the two-worker result rose
+With the same recorded workload configuration and Docker resource limits, the two-worker result rose
 to 122.417 tasks/s, a 50.95% increase, while scheduling p95 fell to 459.709 ms,
 a 90.02% reduction. At one worker, scheduling p95 fell from 4093.193 ms to
 572.187 ms. The raw comparison is retained in
 [`baseline-20260823.json`](../benchmarks/results/baseline-20260823.json) and
 [`optimized-20260823.json`](../benchmarks/results/optimized-20260823.json).
 
-The next saturation boundary is not worker compute or Redis. In the final run,
+The final measurements are consistent with control-plane/database saturation. In the final run,
 mean Redis CPU stayed below 1.6%, mean CPU per worker fell from 42.322% at one
 container to 4.298% at sixteen, and throughput stopped improving. PostgreSQL CPU
 rose from 17.589% to 41.338%, queue p95 dominated end-to-end latency, and the
 single wide workflow requires every task completion to lock its workflow row
 for ordered event allocation and terminal-state determination. That
-workflow-level serialization is the first remaining bottleneck.
+workflow-level serialization is a plausible bottleneck; the campaign is not an
+isolated causal experiment.
 
-To mitigate completion and heartbeat contention on wide workflows, `workflow_runs`
-persists a non-negative `remaining_tasks` counter decremented atomically on task
-success (`UPDATE workflow_runs SET remaining_tasks = remaining_tasks - 1 ... RETURNING remaining_tasks`),
-eliminating full `COUNT(*)` scans of `task_runs` on every completion, and worker
-lease heartbeats validate ownership without taking an exclusive `FOR UPDATE`
-lock on the parent `workflow_runs` row.
+The current normal-completion path uses a non-negative `remaining_tasks`
+counter, avoiding a full task-count query on each ordinary success. This does
+not remove workflow-row serialization for events and dependency updates.
+Heartbeats now take the workflow lock first for consistent failure/cancellation
+ordering. Failed-workflow compensation uses explicit counting and quiescence
+checks. The historical measurements below have not been rerun for this audit.
 
 ## Failure recovery result
 
@@ -101,7 +102,8 @@ The harness starts a six-second task, kills its owning worker with `SIGKILL`,
 restarts the worker service, and waits for durable success. The final run
 measured 11.968 seconds from kill to workflow success and 1653.469 ms from
 `TASK_LEASE_EXPIRED` to the replacement claim. Attempt history was exactly
-`ABANDONED -> SUCCEEDED`, proving the old lease could not commit after recovery.
+`ABANDONED -> SUCCEEDED`. Separate stale-token integration tests verify rejection
+of an old owner; this single benchmark trace alone does not prove it.
 
 These results are local-machine measurements, not universal capacity promises.
 Comparisons are meaningful only when workload, configuration, environment, and
@@ -118,3 +120,20 @@ campaign passed all seven process, duplicate-delivery, network, interruption,
 and contention scenarios in 87.325 seconds. Cleanup left no benchmark worker or
 Toxiproxy process running, restored direct Redis connections, and returned all
 seven Prometheus targets to `up`.
+
+## Comparison scope
+
+Baseline and optimized each contain five worker counts × three repeats × 400
+measured independent `noop` tasks = 6,000 tasks per version, excluding warmups.
+The quoted two-worker comparison uses 1,200 tasks per version. Several scheduler
+changes were bundled, so no one change can be credited in isolation. The final
+116.192 tasks/s at two workers is from a separate instrumented campaign, not
+the optimized comparison's 122.417 tasks/s. Raw JSON and historical generated
+charts are retained unchanged. Source revisions, environment, and per-task
+latencies are stored in those JSON files. The aggregate p95 uses pooled timing
+samples; throughput is the mean of the three sample rates.
+
+All three reports store `environment.git_revision` as `uncommitted`. Arithmetic,
+configuration, and latency samples are auditable, but the exact measured source
+state cannot be reconstructed from those fields alone. Do not describe these as
+commit-pinned reproducible comparisons.

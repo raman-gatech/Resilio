@@ -4,13 +4,14 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
-from uuid import UUID, uuid4
+from uuid import UUID, uuid4, uuid5
 
 from sqlalchemy import and_, func, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from resilio.db.models import (
     AttemptStatus,
+    ExecutionEvent,
     TaskAttempt,
     TaskDefinition,
     TaskDependency,
@@ -27,7 +28,12 @@ from resilio.worker.contracts import ClaimedTask
 from resilio.workflow.errors import TaskRunNotFoundError, WorkflowRunNotFoundError
 from resilio.workflow.events import append_execution_event
 from resilio.workflow.retry import retry_delay_seconds
-from resilio.workflow.state_machine import transition_task, transition_workflow
+from resilio.workflow.state_machine import (
+    EntityKind,
+    InvalidStateTransitionError,
+    transition_task,
+    transition_workflow,
+)
 
 
 class DependencyInvariantError(RuntimeError):
@@ -67,7 +73,7 @@ class TaskFailureResult:
 
 
 class TaskExecutionService:
-    """Claim and complete the temporary PostgreSQL-backed basic task queue."""
+    """Commit task ownership, outcomes, and dependency changes in PostgreSQL."""
 
     def __init__(
         self,
@@ -112,6 +118,14 @@ class TaskExecutionService:
                 task_run = await session.get(TaskRun, task_run_id, with_for_update=True)
                 if task_run is None:
                     raise TaskRunNotFoundError(task_run_id)
+
+                eligible = (
+                    workflow_run.status == WorkflowStatus.RUNNING and not task_run.is_compensation
+                ) or (workflow_run.status == WorkflowStatus.FAILED and task_run.is_compensation)
+                if not eligible:
+                    raise InvalidStateTransitionError(
+                        EntityKind.WORKFLOW, workflow_run.status, WorkflowStatus.RUNNING
+                    )
 
                 await session.execute(
                     text("SELECT pg_advisory_xact_lock(hashtextextended(:tenant, 0))"),
@@ -250,6 +264,12 @@ class TaskExecutionService:
                 )
                 attempt = await self._lock_current_attempt(session, task_run)
 
+                if (
+                    workflow_run.status == WorkflowStatus.FAILED
+                    and not task_run.is_compensation
+                    and task_run.status == TaskStatus.RUNNING
+                ):
+                    transition_task(task_run, TaskStatus.CANCEL_REQUESTED)
                 if task_run.status == TaskStatus.CANCEL_REQUESTED:
                     await self._finalize_cancelled_task(
                         session,
@@ -285,6 +305,10 @@ class TaskExecutionService:
                 if worker is not None:
                     worker.active_tasks -= 1
                     worker.completed_tasks += 1
+
+                if task_run.is_compensation:
+                    await self._maybe_finish_compensation(session, workflow_run=workflow_run)
+                    return
 
                 spawned_count = await self._spawn_dynamic_tasks(
                     session,
@@ -357,12 +381,6 @@ class TaskExecutionService:
                             workflow_run_id=workflow_run.id,
                             event_type="WORKFLOW_SUCCEEDED",
                         )
-                    elif workflow_run.status == WorkflowStatus.FAILED:
-                        await append_execution_event(
-                            session,
-                            workflow_run_id=workflow_run.id,
-                            event_type="SAGA_COMPENSATION_COMPLETED",
-                        )
 
     async def fail_task(
         self,
@@ -415,6 +433,12 @@ class TaskExecutionService:
                         f"Task definition '{task_run.task_definition_id}' was not found"
                     )
 
+                if (
+                    workflow_run.status == WorkflowStatus.FAILED
+                    and not task_run.is_compensation
+                    and task_run.status == TaskStatus.RUNNING
+                ):
+                    transition_task(task_run, TaskStatus.CANCEL_REQUESTED)
                 if task_run.status == TaskStatus.CANCEL_REQUESTED:
                     await self._finalize_cancelled_task(
                         session,
@@ -501,19 +525,9 @@ class TaskExecutionService:
                             "error_type": error_type,
                         },
                     )
-                    if workflow_run.status == WorkflowStatus.RUNNING:
-                        transition_workflow(workflow_run, WorkflowStatus.FAILED)
-                        workflow_run.finished_at = now
-                        await append_execution_event(
-                            session,
-                            workflow_run_id=workflow_run.id,
-                            event_type="WORKFLOW_FAILED",
-                            metadata={"failed_task_key": task_run.task_key},
-                        )
-                        await self._trigger_saga_compensations(
-                            session,
-                            workflow_run=workflow_run,
-                        )
+                    await self.fail_workflow(
+                        session, workflow_run=workflow_run, failed_task_run=task_run, now=now
+                    )
                 return TaskFailureResult(
                     status=task_run.status,
                     next_retry_at=next_retry_at,
@@ -540,6 +554,7 @@ class TaskExecutionService:
                 workflow_run = await session.get(
                     WorkflowRun,
                     identity.workflow_run_id,
+                    with_for_update=True,
                 )
                 if workflow_run is None:
                     raise WorkflowRunNotFoundError(identity.workflow_run_id)
@@ -614,6 +629,128 @@ class TaskExecutionService:
                 event_type="WORKFLOW_CANCELLED",
             )
 
+        await TaskExecutionService._maybe_finish_compensation(session, workflow_run=workflow_run)
+
+    @staticmethod
+    async def fail_workflow(
+        session: AsyncSession,
+        *,
+        workflow_run: WorkflowRun,
+        failed_task_run: TaskRun,
+        now: datetime,
+    ) -> None:
+        """Under the workflow lock, stop ordinary work and create compensation once."""
+        if workflow_run.status != WorkflowStatus.RUNNING:
+            return
+        transition_workflow(workflow_run, WorkflowStatus.FAILED)
+        workflow_run.finished_at = now
+        await append_execution_event(
+            session,
+            workflow_run_id=workflow_run.id,
+            event_type="WORKFLOW_FAILED",
+            metadata={"failed_task_key": failed_task_run.task_key},
+        )
+        ordinary = (
+            await session.scalars(
+                select(TaskRun)
+                .where(
+                    TaskRun.workflow_run_id == workflow_run.id,
+                    TaskRun.is_compensation.is_(False),
+                    TaskRun.status.in_(
+                        [
+                            TaskStatus.BLOCKED,
+                            TaskStatus.READY,
+                            TaskStatus.QUEUED,
+                            TaskStatus.RUNNING,
+                            TaskStatus.RETRY_WAIT,
+                        ]
+                    ),
+                )
+                .order_by(TaskRun.id)
+                .with_for_update()
+            )
+        ).all()
+        for task in ordinary:
+            was_running = task.status == TaskStatus.RUNNING
+            transition_task(task, TaskStatus.CANCEL_REQUESTED)
+            if not was_running:
+                transition_task(task, TaskStatus.CANCELLED)
+                task.completed_at = now
+                task.next_retry_at = None
+                task.lease_token = None
+                task.lease_expires_at = None
+                task.assigned_worker_id = None
+            await append_execution_event(
+                session,
+                workflow_run_id=workflow_run.id,
+                task_run_id=task.id,
+                event_type="TASK_CANCEL_REQUESTED" if was_running else "TASK_CANCELLED",
+                metadata={"task_key": task.task_key, "reason": "workflow_failed"},
+            )
+        await TaskExecutionService._trigger_saga_compensations(session, workflow_run=workflow_run)
+        await TaskExecutionService._maybe_finish_compensation(session, workflow_run=workflow_run)
+
+    @staticmethod
+    async def _maybe_finish_compensation(
+        session: AsyncSession, *, workflow_run: WorkflowRun
+    ) -> None:
+        """Count only compensation on FAILED runs; emit completion once after quiescence."""
+        if workflow_run.status != WorkflowStatus.FAILED:
+            return
+        await session.flush()
+        tasks = (
+            await session.scalars(select(TaskRun).where(TaskRun.workflow_run_id == workflow_run.id))
+        ).all()
+        compensations = [task for task in tasks if task.is_compensation]
+        workflow_run.remaining_tasks = sum(
+            task.status != TaskStatus.SUCCEEDED for task in compensations
+        )
+        terminal = {
+            TaskStatus.SUCCEEDED,
+            TaskStatus.FAILED,
+            TaskStatus.DEAD_LETTER,
+            TaskStatus.CANCELLED,
+        }
+        if (
+            not compensations
+            or workflow_run.remaining_tasks
+            or any(not task.is_compensation and task.status not in terminal for task in tasks)
+        ):
+            return
+        completed_event = await session.scalar(
+            select(ExecutionEvent.id)
+            .where(
+                ExecutionEvent.workflow_run_id == workflow_run.id,
+                ExecutionEvent.event_type == "SAGA_COMPENSATION_COMPLETED",
+            )
+            .limit(1)
+        )
+        if completed_event is None:
+            await append_execution_event(
+                session,
+                workflow_run_id=workflow_run.id,
+                event_type="SAGA_COMPENSATION_COMPLETED",
+            )
+
+    @staticmethod
+    async def _generated_key(
+        session: AsyncSession, *, workflow_run_id: UUID, preferred: str, task_id: UUID
+    ) -> str:
+        """Keep readable keys when possible without exceeding or colliding with user keys."""
+        candidate = preferred if len(preferred) <= 120 else f"generated_{task_id.hex}"
+        collision = 0
+        while (
+            await session.scalar(
+                select(TaskRun.id).where(
+                    TaskRun.workflow_run_id == workflow_run_id, TaskRun.task_key == candidate
+                )
+            )
+            is not None
+        ):
+            collision += 1
+            candidate = f"generated_{task_id.hex}_{collision}"
+        return candidate
+
     @staticmethod
     async def _lock_current_attempt(
         session: AsyncSession,
@@ -674,7 +811,12 @@ class TaskExecutionService:
     ) -> int:
         """Materialize runtime dynamic fan-out sub-tasks emitted by a completed task."""
 
-        if not output or not isinstance(output.get("dynamic_tasks"), list):
+        if (
+            workflow_run.status != WorkflowStatus.RUNNING
+            or parent_task_run.is_compensation
+            or not output
+            or not isinstance(output.get("dynamic_tasks"), list)
+        ):
             return 0
         specs = output["dynamic_tasks"]
         spawned = 0
@@ -689,16 +831,17 @@ class TaskExecutionService:
                 if isinstance(sub_input, dict)
                 else parent_task_run.input_data.copy()
             )
-            dynamic_key = f"{parent_task_run.task_key}__fanout__{sub_id}"
-            existing = await session.scalar(
-                select(TaskRun.id).where(
-                    TaskRun.workflow_run_id == workflow_run.id,
-                    TaskRun.task_key == dynamic_key,
-                )
-            )
-            if existing is not None:
+            dynamic_id = uuid5(parent_task_run.id, f"fanout:{sub_id}")
+            if await session.get(TaskRun, dynamic_id) is not None:
                 continue
+            dynamic_key = await TaskExecutionService._generated_key(
+                session,
+                workflow_run_id=workflow_run.id,
+                preferred=f"{parent_task_run.task_key}__fanout__{sub_id}",
+                task_id=dynamic_id,
+            )
             dynamic_task = TaskRun(
+                id=dynamic_id,
                 workflow_run_id=workflow_run.id,
                 task_definition_id=parent_task_run.task_definition_id,
                 task_key=dynamic_key,
@@ -749,19 +892,24 @@ class TaskExecutionService:
         ).all()
         scheduled = 0
         for completed_task, definition in succeeded_rows:
-            comp_key = f"{completed_task.task_key}__compensate"
-            existing = await session.scalar(
-                select(TaskRun.id).where(
-                    TaskRun.workflow_run_id == workflow_run.id,
-                    TaskRun.task_key == comp_key,
-                )
-            )
-            if existing is not None or definition.compensation_handler is None:
+            comp_id = uuid5(completed_task.id, "compensation")
+            if (
+                await session.get(TaskRun, comp_id) is not None
+                or definition.compensation_handler is None
+            ):
                 continue
+            comp_key = await TaskExecutionService._generated_key(
+                session,
+                workflow_run_id=workflow_run.id,
+                preferred=f"{completed_task.task_key}__compensate",
+                task_id=comp_id,
+            )
             comp_input = completed_task.input_data.copy()
             if completed_task.output_data is not None:
                 comp_input["compensated_output"] = completed_task.output_data
             comp_task = TaskRun(
+                id=comp_id,
+                is_compensation=True,
                 workflow_run_id=workflow_run.id,
                 task_definition_id=definition.id,
                 task_key=comp_key,
@@ -787,6 +935,4 @@ class TaskExecutionService:
                 },
             )
             scheduled += 1
-        if scheduled:
-            workflow_run.remaining_tasks = scheduled
         return scheduled

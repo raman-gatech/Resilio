@@ -1,0 +1,342 @@
+FFFFFFFF.FF                                                              [100%]
+=================================== FAILURES ===================================
+____________ test_terminal_failure_stops_normal_fanout[False-READY] ____________
+
+database = <resilio.db.session.Database object at 0x108338c20>
+child_stage = 'READY', compensation = False
+
+    @pytest.mark.parametrize("child_stage", ["READY", "QUEUED", "RUNNING"])
+    @pytest.mark.parametrize("compensation", [False, True])
+    async def test_terminal_failure_stops_normal_fanout(
+        database: Database, child_stage: str, compensation: bool
+    ) -> None:
+        run_id, execution, tasks, _, worker_id, claim = await mixed(
+            database, compensation=compensation, child_stage=child_stage
+        )
+        await execution.fail_task(
+            tasks["failer"].id, error_type="PermanentError", error_message="terminal"
+        )
+        run, tasks, events = await snapshot(database, run_id)
+        child = tasks["splitter__fanout__child"]
+        assert run.status == WorkflowStatus.FAILED
+>       assert child.status == (
+            TaskStatus.CANCEL_REQUESTED if child_stage == "RUNNING" else TaskStatus.CANCELLED
+        )
+E       AssertionError: assert <TaskStatus.READY: 'READY'> == <TaskStatus.C...: 'CANCELLED'>
+E
+E         - CANCELLED
+E         + READY
+
+tests/integration/test_saga_failure_isolation.py:125: AssertionError
+---------------------------- Captured stderr setup -----------------------------
+INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
+INFO  [alembic.runtime.migration] Will assume transactional DDL.
+___________ test_terminal_failure_stops_normal_fanout[False-QUEUED] ____________
+
+database = <resilio.db.session.Database object at 0x109753560>
+child_stage = 'QUEUED', compensation = False
+
+    @pytest.mark.parametrize("child_stage", ["READY", "QUEUED", "RUNNING"])
+    @pytest.mark.parametrize("compensation", [False, True])
+    async def test_terminal_failure_stops_normal_fanout(
+        database: Database, child_stage: str, compensation: bool
+    ) -> None:
+        run_id, execution, tasks, _, worker_id, claim = await mixed(
+            database, compensation=compensation, child_stage=child_stage
+        )
+        await execution.fail_task(
+            tasks["failer"].id, error_type="PermanentError", error_message="terminal"
+        )
+        run, tasks, events = await snapshot(database, run_id)
+        child = tasks["splitter__fanout__child"]
+        assert run.status == WorkflowStatus.FAILED
+>       assert child.status == (
+            TaskStatus.CANCEL_REQUESTED if child_stage == "RUNNING" else TaskStatus.CANCELLED
+        )
+E       AssertionError: assert <TaskStatus.QUEUED: 'QUEUED'> == <TaskStatus.C...: 'CANCELLED'>
+E
+E         - CANCELLED
+E         + QUEUED
+
+tests/integration/test_saga_failure_isolation.py:125: AssertionError
+---------------------------- Captured stderr setup -----------------------------
+INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
+INFO  [alembic.runtime.migration] Will assume transactional DDL.
+___________ test_terminal_failure_stops_normal_fanout[False-RUNNING] ___________
+
+database = <resilio.db.session.Database object at 0x10a8d6d50>
+child_stage = 'RUNNING', compensation = False
+
+    @pytest.mark.parametrize("child_stage", ["READY", "QUEUED", "RUNNING"])
+    @pytest.mark.parametrize("compensation", [False, True])
+    async def test_terminal_failure_stops_normal_fanout(
+        database: Database, child_stage: str, compensation: bool
+    ) -> None:
+        run_id, execution, tasks, _, worker_id, claim = await mixed(
+            database, compensation=compensation, child_stage=child_stage
+        )
+        await execution.fail_task(
+            tasks["failer"].id, error_type="PermanentError", error_message="terminal"
+        )
+        run, tasks, events = await snapshot(database, run_id)
+        child = tasks["splitter__fanout__child"]
+        assert run.status == WorkflowStatus.FAILED
+>       assert child.status == (
+            TaskStatus.CANCEL_REQUESTED if child_stage == "RUNNING" else TaskStatus.CANCELLED
+        )
+E       AssertionError: assert <TaskStatus.R...NG: 'RUNNING'> == <TaskStatus.C...EL_REQUESTED'>
+E
+E         - CANCEL_REQUESTED
+E         + RUNNING
+
+tests/integration/test_saga_failure_isolation.py:125: AssertionError
+---------------------------- Captured stderr setup -----------------------------
+INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
+INFO  [alembic.runtime.migration] Will assume transactional DDL.
+____________ test_terminal_failure_stops_normal_fanout[True-READY] _____________
+
+database = <resilio.db.session.Database object at 0x10a8d6900>
+child_stage = 'READY', compensation = True
+
+    @pytest.mark.parametrize("child_stage", ["READY", "QUEUED", "RUNNING"])
+    @pytest.mark.parametrize("compensation", [False, True])
+    async def test_terminal_failure_stops_normal_fanout(
+        database: Database, child_stage: str, compensation: bool
+    ) -> None:
+        run_id, execution, tasks, _, worker_id, claim = await mixed(
+            database, compensation=compensation, child_stage=child_stage
+        )
+        await execution.fail_task(
+            tasks["failer"].id, error_type="PermanentError", error_message="terminal"
+        )
+        run, tasks, events = await snapshot(database, run_id)
+        child = tasks["splitter__fanout__child"]
+        assert run.status == WorkflowStatus.FAILED
+>       assert child.status == (
+            TaskStatus.CANCEL_REQUESTED if child_stage == "RUNNING" else TaskStatus.CANCELLED
+        )
+E       AssertionError: assert <TaskStatus.READY: 'READY'> == <TaskStatus.C...: 'CANCELLED'>
+E
+E         - CANCELLED
+E         + READY
+
+tests/integration/test_saga_failure_isolation.py:125: AssertionError
+---------------------------- Captured stderr setup -----------------------------
+INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
+INFO  [alembic.runtime.migration] Will assume transactional DDL.
+____________ test_terminal_failure_stops_normal_fanout[True-QUEUED] ____________
+
+database = <resilio.db.session.Database object at 0x10ab95c10>
+child_stage = 'QUEUED', compensation = True
+
+    @pytest.mark.parametrize("child_stage", ["READY", "QUEUED", "RUNNING"])
+    @pytest.mark.parametrize("compensation", [False, True])
+    async def test_terminal_failure_stops_normal_fanout(
+        database: Database, child_stage: str, compensation: bool
+    ) -> None:
+        run_id, execution, tasks, _, worker_id, claim = await mixed(
+            database, compensation=compensation, child_stage=child_stage
+        )
+        await execution.fail_task(
+            tasks["failer"].id, error_type="PermanentError", error_message="terminal"
+        )
+        run, tasks, events = await snapshot(database, run_id)
+        child = tasks["splitter__fanout__child"]
+        assert run.status == WorkflowStatus.FAILED
+>       assert child.status == (
+            TaskStatus.CANCEL_REQUESTED if child_stage == "RUNNING" else TaskStatus.CANCELLED
+        )
+E       AssertionError: assert <TaskStatus.QUEUED: 'QUEUED'> == <TaskStatus.C...: 'CANCELLED'>
+E
+E         - CANCELLED
+E         + QUEUED
+
+tests/integration/test_saga_failure_isolation.py:125: AssertionError
+---------------------------- Captured stderr setup -----------------------------
+INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
+INFO  [alembic.runtime.migration] Will assume transactional DDL.
+___________ test_terminal_failure_stops_normal_fanout[True-RUNNING] ____________
+
+database = <resilio.db.session.Database object at 0x10ac7a6c0>
+child_stage = 'RUNNING', compensation = True
+
+    @pytest.mark.parametrize("child_stage", ["READY", "QUEUED", "RUNNING"])
+    @pytest.mark.parametrize("compensation", [False, True])
+    async def test_terminal_failure_stops_normal_fanout(
+        database: Database, child_stage: str, compensation: bool
+    ) -> None:
+        run_id, execution, tasks, _, worker_id, claim = await mixed(
+            database, compensation=compensation, child_stage=child_stage
+        )
+        await execution.fail_task(
+            tasks["failer"].id, error_type="PermanentError", error_message="terminal"
+        )
+        run, tasks, events = await snapshot(database, run_id)
+        child = tasks["splitter__fanout__child"]
+        assert run.status == WorkflowStatus.FAILED
+>       assert child.status == (
+            TaskStatus.CANCEL_REQUESTED if child_stage == "RUNNING" else TaskStatus.CANCELLED
+        )
+E       AssertionError: assert <TaskStatus.R...NG: 'RUNNING'> == <TaskStatus.C...EL_REQUESTED'>
+E
+E         - CANCEL_REQUESTED
+E         + RUNNING
+
+tests/integration/test_saga_failure_isolation.py:125: AssertionError
+---------------------------- Captured stderr setup -----------------------------
+INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
+INFO  [alembic.runtime.migration] Will assume transactional DDL.
+___ test_late_normal_completion_cannot_finish_or_corrupt_compensation[False] ___
+
+database = <resilio.db.session.Database object at 0x10ae77d40>
+compensation_first = False
+
+    @pytest.mark.parametrize("compensation_first", [False, True])
+    async def test_late_normal_completion_cannot_finish_or_corrupt_compensation(
+        database: Database, compensation_first: bool
+    ) -> None:
+        run_id, execution, tasks, _, worker_id, claim = await mixed(
+            database, compensation=True, child_stage="RUNNING"
+        )
+        assert claim is not None
+        await execution.fail_task(
+            tasks["failer"].id, error_type="PermanentError", error_message="terminal"
+        )
+        _, _, events = await snapshot(database, run_id)
+        [compensation_id] = [
+            event.task_run_id for event in events if event.event_type == "SAGA_COMPENSATION_READY"
+        ]
+        assert compensation_id is not None
+        assert await Scheduler(database).schedule_ready_tasks() == [compensation_id]
+        await execution.claim_task(compensation_id)
+        child_id = tasks["splitter__fanout__child"].id
+        first = compensation_id if compensation_first else child_id
+        second = child_id if compensation_first else compensation_id
+        for index, task_id in enumerate([first, second]):
+            kwargs = {"worker_id": worker_id, "lease_token": claim.lease_token} if task_id == child_id else {}
+            await execution.complete_task(task_id, **kwargs)
+            run, current, events = await snapshot(database, run_id)
+            assert run.status == WorkflowStatus.FAILED and run.remaining_tasks >= 0
+            completed = [event for event in events if event.event_type == "SAGA_COMPENSATION_COMPLETED"]
+>           assert len(completed) == index
+E           assert 1 == 0
+E            +  where 1 = len([<resilio.db.models.ExecutionEvent object at 0x10ab21dc0>])
+
+tests/integration/test_saga_failure_isolation.py:170: AssertionError
+---------------------------- Captured stderr setup -----------------------------
+INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
+INFO  [alembic.runtime.migration] Will assume transactional DDL.
+___ test_late_normal_completion_cannot_finish_or_corrupt_compensation[True] ____
+
+database = <resilio.db.session.Database object at 0x10ac14d70>
+compensation_first = True
+
+    @pytest.mark.parametrize("compensation_first", [False, True])
+    async def test_late_normal_completion_cannot_finish_or_corrupt_compensation(
+        database: Database, compensation_first: bool
+    ) -> None:
+        run_id, execution, tasks, _, worker_id, claim = await mixed(
+            database, compensation=True, child_stage="RUNNING"
+        )
+        assert claim is not None
+        await execution.fail_task(
+            tasks["failer"].id, error_type="PermanentError", error_message="terminal"
+        )
+        _, _, events = await snapshot(database, run_id)
+        [compensation_id] = [
+            event.task_run_id for event in events if event.event_type == "SAGA_COMPENSATION_READY"
+        ]
+        assert compensation_id is not None
+        assert await Scheduler(database).schedule_ready_tasks() == [compensation_id]
+        await execution.claim_task(compensation_id)
+        child_id = tasks["splitter__fanout__child"].id
+        first = compensation_id if compensation_first else child_id
+        second = child_id if compensation_first else compensation_id
+        for index, task_id in enumerate([first, second]):
+            kwargs = {"worker_id": worker_id, "lease_token": claim.lease_token} if task_id == child_id else {}
+            await execution.complete_task(task_id, **kwargs)
+            run, current, events = await snapshot(database, run_id)
+            assert run.status == WorkflowStatus.FAILED and run.remaining_tasks >= 0
+            completed = [event for event in events if event.event_type == "SAGA_COMPENSATION_COMPLETED"]
+>           assert len(completed) == index
+E           assert 1 == 0
+E            +  where 1 = len([<resilio.db.models.ExecutionEvent object at 0x10a944da0>])
+
+tests/integration/test_saga_failure_isolation.py:170: AssertionError
+---------------------------- Captured stderr setup -----------------------------
+INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
+INFO  [alembic.runtime.migration] Will assume transactional DDL.
+___________ test_compensation_retry_is_activated_on_failed_workflow ____________
+
+database = <resilio.db.session.Database object at 0x10a976510>
+
+    async def test_compensation_retry_is_activated_on_failed_workflow(database: Database) -> None:
+        run_id, execution, tasks, clock, _, _ = await mixed(
+            database, compensation=True, child_stage="READY"
+        )
+        await execution.fail_task(tasks["failer"].id, error_type="PermanentError", error_message="terminal")
+        _, _, events = await snapshot(database, run_id)
+        [compensation_id] = [e.task_run_id for e in events if e.event_type == "SAGA_COMPENSATION_READY"]
+        assert compensation_id is not None
+        await Scheduler(database).schedule_ready_tasks()
+        await execution.claim_task(compensation_id)
+        result = await execution.fail_task(
+            compensation_id, error_type="TemporaryError", error_message="retry", retryable=True
+        )
+        assert result.status == TaskStatus.RETRY_WAIT and result.next_retry_at is not None
+        clock.value = result.next_retry_at
+>       assert await RetryScheduler(database, now=clock).activate_due_tasks() == [compensation_id]
+E       AssertionError: assert [] == [UUID('df22ad...82ba2f3e4fe')]
+E
+E         Right contains one more item: UUID('df22ad0b-fadb-4c0c-bd37-282ba2f3e4fe')
+E         Use -v to get more diff
+
+tests/integration/test_saga_failure_isolation.py:226: AssertionError
+---------------------------- Captured stderr setup -----------------------------
+INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
+INFO  [alembic.runtime.migration] Will assume transactional DDL.
+_______________ test_compensation_does_not_spawn_ordinary_fanout _______________
+
+database = <resilio.db.session.Database object at 0x10aac32f0>
+
+    async def test_compensation_does_not_spawn_ordinary_fanout(database: Database) -> None:
+        run_id = await start(
+            database,
+            [
+                TaskDefinitionCreate(task_key="reserve", handler="noop", compensation_handler="echo"),
+                TaskDefinitionCreate(task_key="failer", handler="noop", depends_on=["reserve"], max_attempts=1),
+            ],
+        )
+        execution = TaskExecutionService(database)
+        [reserve_id] = await Scheduler(database).schedule_ready_tasks()
+        await execution.claim_task(reserve_id)
+        await execution.complete_task(reserve_id)
+        [failer_id] = await Scheduler(database).schedule_ready_tasks()
+        await execution.claim_task(failer_id)
+        await execution.fail_task(failer_id, error_type="PermanentError", error_message="terminal")
+        [compensation_id] = await Scheduler(database).schedule_ready_tasks()
+        await execution.claim_task(compensation_id)
+        await execution.complete_task(
+            compensation_id, output={"dynamic_tasks": [{"id": "unexpected", "handler": "noop"}]}
+        )
+        run, tasks, events = await snapshot(database, run_id)
+>       assert len(tasks) == 3 and run.remaining_tasks == 0
+E       AssertionError: assert (4 == 3)
+E        +  where 4 = len({'failer': <resilio.db.models.TaskRun object at 0x10b08c950>, 'reserve': <resilio.db.models.TaskRun object at 0x10b08c...n object at 0x10b08c9e0>, 'reserve__compensate__fanout__unexpected': <resilio.db.models.TaskRun object at 0x10b08ca70>})
+
+tests/integration/test_saga_failure_isolation.py:256: AssertionError
+---------------------------- Captured stderr setup -----------------------------
+INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
+INFO  [alembic.runtime.migration] Will assume transactional DDL.
+=========================== short test summary info ============================
+FAILED tests/integration/test_saga_failure_isolation.py::test_terminal_failure_stops_normal_fanout[False-READY]
+FAILED tests/integration/test_saga_failure_isolation.py::test_terminal_failure_stops_normal_fanout[False-QUEUED]
+FAILED tests/integration/test_saga_failure_isolation.py::test_terminal_failure_stops_normal_fanout[False-RUNNING]
+FAILED tests/integration/test_saga_failure_isolation.py::test_terminal_failure_stops_normal_fanout[True-READY]
+FAILED tests/integration/test_saga_failure_isolation.py::test_terminal_failure_stops_normal_fanout[True-QUEUED]
+FAILED tests/integration/test_saga_failure_isolation.py::test_terminal_failure_stops_normal_fanout[True-RUNNING]
+FAILED tests/integration/test_saga_failure_isolation.py::test_late_normal_completion_cannot_finish_or_corrupt_compensation[False]
+FAILED tests/integration/test_saga_failure_isolation.py::test_late_normal_completion_cannot_finish_or_corrupt_compensation[True]
+FAILED tests/integration/test_saga_failure_isolation.py::test_compensation_retry_is_activated_on_failed_workflow
+FAILED tests/integration/test_saga_failure_isolation.py::test_compensation_does_not_spawn_ordinary_fanout
+10 failed, 1 passed in 16.23s

@@ -259,3 +259,14 @@ GET /docs
 `/health` reports process liveness. `/ready` returns HTTP 503 unless PostgreSQL
 and Redis are reachable. Interactive OpenAPI documentation is available from
 `/docs`.
+
+## DAG analysis semantics
+
+The compatibility field `analysis.maximum_parallelism` is the number of tasks in
+the largest level of Kahn's traversal. It is not maximum possible concurrency.
+For roots A and B with C and D depending on A, the level width is two, although
+B, C, and D can overlap when B takes longer. Validation of a valid DAG takes
+O(E + V log V) time and O(V + E) space, assuming constant-cost task keys and hash
+operations. Sorting makes the traversal deterministic. A `cyclic_workflow`
+error's `task_ids` lists unresolved tasks, including descendants blocked by a
+cycle; it is not a list of only the cycle's members.

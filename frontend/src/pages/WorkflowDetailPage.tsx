@@ -50,7 +50,7 @@ export function WorkflowDetailPage() {
       </section>
       <div className="detail-layout">
         <section className="panel graph-panel">
-          <div className="panel-heading"><div><p className="eyebrow"><GitBranch size={13} />Dependency graph</p><h2>{definition.analysis.task_count} tasks · {definition.analysis.maximum_parallelism} max parallel</h2></div><span className="hint">Select a node to inspect it</span></div>
+          <div className="panel-heading"><div><p className="eyebrow"><GitBranch size={13} />Dependency graph</p><h2>{definition.analysis.task_count} tasks · {definition.analysis.maximum_parallelism} largest level</h2></div><span className="hint">Select a node to inspect it</span></div>
           <WorkflowGraph definitions={definition.tasks} runs={tasks} onTaskSelect={(task) => setSelectedTaskId(task.task_run_id)} />
         </section>
         <section className="panel timeline-panel">

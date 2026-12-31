@@ -1,0 +1,26 @@
+README.md
+RESILIO_AUDIT_REPORT.md
+backend/alembic/versions/20261231_0012_compensation_role.py
+backend/src/resilio/db/models.py
+backend/src/resilio/reaper/service.py
+backend/src/resilio/retry_scheduler/service.py
+backend/src/resilio/scheduler/service.py
+backend/src/resilio/workflow/contracts.py
+backend/src/resilio/workflow/dag.py
+backend/src/resilio/workflow/execution.py
+backend/tests/integration/test_saga_failure_isolation.py
+backend/tests/unit/test_dag.py
+docs/api.md
+docs/architecture.md
+docs/decisions/0002-at-least-once-with-fencing.md
+docs/interview-guide.md
+docs/leases.md
+docs/performance.md
+docs/scaling-and-deployment.md
+docs/verification.md
+frontend/src/pages/CreateWorkflowPage.tsx
+frontend/src/pages/WorkflowDetailPage.tsx
+site/app.js
+site/index.html
+
+Validation evidence: docs/audit/2026-12-31/
